@@ -1,0 +1,147 @@
+package com.delivery_system.controller;
+
+import com.delivery_system.dto.ParcelRequest;
+import com.delivery_system.dto.ParcelResponse;
+import com.delivery_system.model.ParcelStatus;
+import com.delivery_system.service.ParcelService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+
+import java.security.Principal;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/parcels")
+@RequiredArgsConstructor
+@CrossOrigin
+public class ParcelController {
+
+    private final ParcelService parcelService;
+
+    /**
+     * Endpoint: Endpoint for customers to register/create a new parcel delivery order request.
+     * Accessible only by users with 'CUSTOMER' role.
+     */
+//    @PostMapping
+//    // ❌ PreAuthorize("hasRole('CUSTOMER')")  <-- ၎င်းကို ဖြုတ်ပါ
+//    @PreAuthorize("hasAuthority('CUSTOMER')") // ✅ ✨ ၎င်းကို အစားထိုးထည့်သွင်းပါ!
+//    public ResponseEntity<ParcelResponse> createParcel(@Valid @RequestBody ParcelRequest request, Principal principal) {
+//        String customerUsername = principal.getName();
+//        ParcelResponse createdParcel = parcelService.createParcel(request, customerUsername);
+//        return new ResponseEntity<>(createdParcel, HttpStatus.CREATED);
+//    }
+    @PostMapping
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<ParcelResponse> createParcel(@Valid @RequestBody ParcelRequest request, Principal principal) {
+        String customerUsername = principal.getName();
+        ParcelResponse createdParcel = parcelService.createParcel(request, customerUsername);
+        return new ResponseEntity<>(createdParcel, HttpStatus.CREATED);
+    }
+
+    /**
+     * Endpoint: Admin operation to assign an available driver to a pending parcel order.
+     * Accessible only by users with 'ADMIN' role.
+     */
+    @PutMapping("/{parcelId}/assign/{driverProfileId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ParcelResponse> assignDriver(@PathVariable Long parcelId, @PathVariable Long driverProfileId) {
+        ParcelResponse updatedParcel = parcelService.assignDriver(parcelId, driverProfileId);
+        return ResponseEntity.ok(updatedParcel);
+    }
+
+    /**
+     * Endpoint: Driver operation to transition the delivery lifecycle status of a parcel (e.g., PICKED_UP, DELIVERED).
+     * Accessible only by users with 'DRIVER' role.
+     */
+    @PutMapping("/{parcelId}/status")
+    @PreAuthorize("hasRole('DRIVER')")
+    public ResponseEntity<ParcelResponse> updateParcelStatus(
+            @PathVariable Long parcelId,
+            @RequestParam ParcelStatus status,
+            Principal principal) {
+        String driverUsername = principal.getName();
+        ParcelResponse updatedParcel = parcelService.updateParcelStatus(parcelId, status, driverUsername);
+        return ResponseEntity.ok(updatedParcel);
+    }
+
+    /**
+     * Endpoint: Fetch details of a specific parcel order by its unique Identity ID.
+     * Accessible by authenticated users (Customer, Driver, or Admin).
+     */
+    @GetMapping("/{parcelId}")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<ParcelResponse> getParcelById(@PathVariable Long parcelId) {
+        ParcelResponse response = parcelService.getParcelById(parcelId);
+        return ResponseEntity.ok(response);
+    }
+    
+    /**
+     * Endpoint: Retrieve the complete parcel order history created by the logged-in customer.
+     * ✨ Fix: လမ်းကြောင်းအရှုပ်အထွေးသက်သာစေရန်နှင့် Frontend လှမ်းခေါ်မှု လွယ်ကူစေရန်
+     */
+    @GetMapping("/customer/me")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<List<ParcelResponse>> getMyParcelsAsCustomer(Principal principal) {
+        String customerUsername = principal.getName();
+        List<ParcelResponse> parcels = parcelService.getParcelsByCustomer(customerUsername);
+        return ResponseEntity.ok(parcels);
+    }
+
+    /**
+     * Endpoint: Global dashboard sweep query to pull all system parcels.
+     * ✨ Fix: လမ်းကြောင်းအား /api/parcels/admin/all သို့ ပြောင်းလဲ၍ အငြင်းပွားမှု ကာကွယ်ခြင်း
+     */
+    @GetMapping("/admin/all")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<ParcelResponse>> getAllParcels(){ 
+        List<ParcelResponse> parcels = parcelService.getAllParcels();
+        return ResponseEntity.ok(parcels);
+    }
+    
+    /**
+     * Endpoint: Retrieve the complete parcel order history created by the logged-in customer.
+     * Accessible only by users with 'CUSTOMER' role.
+     */
+//	/*
+//	 * @GetMapping("/customer/me")
+//	 * 
+//	 * @PreAuthorize("hasRole('CUSTOMER')") public
+//	 * ResponseEntity<List<ParcelResponse>> getMyParcelsAsCustomer(Principal
+//	 * principal) { String customerUsername = principal.getName();
+//	 * List<ParcelResponse> parcels =
+//	 * parcelService.getParcelsByCustomer(customerUsername); return
+//	 * ResponseEntity.ok(parcels); }
+//	 */
+
+    /**
+     * Endpoint: Retrieve all active and past parcel delivery manifests assigned to the logged-in driver.
+     * Accessible only by users with 'DRIVER' role.
+     */
+    @GetMapping("/driver/me")
+    @PreAuthorize("hasRole('DRIVER')")
+    public ResponseEntity<List<ParcelResponse>> getMyParcelsAsDriver(Principal principal) {
+        String driverUsername = principal.getName();
+        List<ParcelResponse> parcels = parcelService.getParcelsByDriver(driverUsername);
+        return ResponseEntity.ok(parcels);
+    }
+
+    /**
+     * Endpoint: Global dashboard sweep query to pull all system parcels.
+     * Restrained strictly to 'ADMIN' roles for global fleet management overhead oversight.
+     */
+	/*
+	 * @GetMapping
+	 * 
+	 * @PreAuthorize("hasRole('ADMIN')")
+	 */
+	/*
+	 * public ResponseEntity<List<ParcelResponse>> getAllParcels() {
+	 * List<ParcelResponse> parcels = parcelService.getAllParcels(); return
+	 * ResponseEntity.ok(parcels); }
+	 */
+}
+

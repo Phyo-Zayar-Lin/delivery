@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+@theme {
+  /* Platform တစ်ခုလုံးအတွက် သန့်ရှင်းတဲ့ UI ဖြစ်စေမယ့် Font standard */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+
+  /* Primary Brand Colors */
+  --color-brand-light: #3b82f6;
+  --color-brand-default: #1d4ed8;
+  --color-brand-dark: #1e3a8a;
+
+  /* UI Background & Status System Colors */
+  --color-status-pending: #f97316;    /* Orange */
+  --color-status-assigned: #06b6d4;   /* Cyan */
+  --color-status-transit: #3b82f6;    /* Blue */
+  --color-status-delivered: #22c55e;  /* Green */
+  --color-status-cancelled: #ef4444;  /* Red */
+  
+  /* Layout Sizing Tokens */
+  --spacing-sidebar: 260px;
+  --spacing-navbar: 64px;
+}
+
+/* Base Tag Resets using Tailwind v4 standard definitions */
+@layer base {
+  body {
+    background-color: var(--color-slate-50);
+    color: var(--color-slate-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    margin: 0;
+    padding: 0;
+  }
+  
+  * {
+    box-sizing: border-box;
+  }
+}
+
+/* Component Utilities for ParcelFlow Base Forms & Actions */
+@utility form-input {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-slate-300);
+  background-color: var(--color-slate-50);
+  padding: 0.625rem;
+  font-size: var(--text-sm);
+  color: var(--color-slate-900);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+  &:focus {
+    border-color: var(--color-brand-light);
+    background-color: var(--color-white);
+    outline: none;
+    box-shadow: 0 0 0 1px var(--color-brand-light);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+@utility btn-primary {
+  width: 100%;
+  border-radius: var(--radius-lg);
+  background-color: var(--color-brand-default);
+  padding: 0.625rem 1.25rem;
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 500; /* Fix: font-medium မှ font-weight သို့ ပြင်ဆင်ခြင်း */
+  color: var(--color-white);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--color-brand-dark);
+  }
+
+  &:focus {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--color-blue-200);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+@utility btn-secondary {
+  width: 100%;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-slate-300);
+  background-color: var(--color-white);
+  padding: 0.625rem 1.25rem;
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 500; /* Fix: font-medium မှ font-weight သို့ ပြင်ဆင်ခြင်း */
+  color: var(--color-slate-700);
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--color-slate-50);
+    color: var(--color-brand-light);
+  }
+
+  &:focus {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--color-slate-100);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
