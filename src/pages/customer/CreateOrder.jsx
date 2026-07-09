@@ -1,7 +1,7 @@
 /* src/pages/customer/CreateOrder.jsx */
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { parcelService } from '../../services/parcelService'; // အသစ်ပြင်ဆင်ထားသော ဗဟိုချက် API Layer အား သုံးစွဲခြင်း
+import { parcelService } from '../../services/parcelService';
 import Input from '../../components/Input';
 import Button from '../../components/Button';
 import MapView from '../../components/MapView';
