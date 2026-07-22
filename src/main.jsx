@@ -4,6 +4,7 @@ import App from './App.jsx';
 import { AuthProvider } from './context/AuthContext';
 import { WebSocketProvider } from './context/WebSocketContext'; // <-- WebSocket Provider အား လှမ်းခေါ်ခြင်း
 import './assets/index.css'; // Injecting Tailwind and Leaflet configurations globally
+import { BrowserRouter } from 'react-router-dom';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>

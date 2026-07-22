@@ -67,7 +67,16 @@ public class DriverServiceImpl implements DriverService {
         // 4. WebSocket Payload Assembly: Prepare structured data capsule for the frontend client
         // We broadcast out to a dynamic topic channel unique to the driver or parcel structure if required
         // In this architecture, we push to a standard fleet channel or driver channel
-        String destination = "/topic/driver-location/" + username;
+//test(17.7.)
+        //        String destination = "/topic/driver-location/" + username;
+//        messagingTemplate.convertAndSend(destination, locationDTO);
+//
+//        return updatedProfile;
+     // 🎯 လမ်းကြောင်း (၁) - Customer Dashboard အတွက် Order ID သုံးပြီး ပို့ပေးခြင်း (REACT ဘက်နှင့် ကိုက်ညီအောင်)
+        String customerTopic = "/topic/track/" + parcel.getId();
+        messagingTemplate.convertAndSend(customerTopic, locationDTO);
+     // အသစ် (Parcel ရဲ့ tracking number သုံးပြီး broadcast လုပ်မည်)
+        String destination = "/topic/track/" + parcel.getTrackingNumber(); 
         messagingTemplate.convertAndSend(destination, locationDTO);
 
         return updatedProfile;
@@ -111,6 +120,29 @@ public class DriverServiceImpl implements DriverService {
     @Override
     @Transactional(readOnly = true)
     public List<DriverProfile> getAvailableDrivers() {
-        return driverProfileRepository.findByIsAvailableTrue();
+        List<DriverProfile> availableDrivers = driverProfileRepository.findByIsAvailableTrue();
+        // User Proxy Object များကို အတင်းဖတ်ခိုင်းခြင်း (Real-time Hydration)
+        availableDrivers.forEach(profile -> {
+            if (profile.getUser() != null) {
+                org.hibernate.Hibernate.initialize(profile.getUser());
+            }
+        });
+        return availableDrivers;
+    }
+
+    /**
+     * 🎯 NEW METHOD: Fetches EVERY single driver profile in the database (Both Online and Offline).
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public List<DriverProfile> getAllDrivers() {
+        List<DriverProfile> allDrivers = driverProfileRepository.findAll();
+        // Admin Dashboard ဇယားထဲမှာ ယာဉ်မောင်းအားလုံးရဲ့ အချက်အလက် (User Node) မှန်မှန်ကန်ကန် ပေါ်လာစေရန်
+        allDrivers.forEach(profile -> {
+            if (profile.getUser() != null) {
+                org.hibernate.Hibernate.initialize(profile.getUser());
+            }
+        });
+        return allDrivers;
     }
 }

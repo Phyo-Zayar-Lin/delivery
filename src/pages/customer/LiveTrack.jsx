@@ -1,13 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, useMap, Polyline } from 'react-leaflet';
 import L from 'leaflet';
 import api from '../../services/api';
 import { useWebSocket } from '../../hooks/useWebSocket';
 import StatusBadge from '../../components/StatusBadge';
 import 'leaflet/dist/leaflet.css';
 
-// Custom Marker Icons configuration to prevent default Leaflet asset loading errors
+// 🎯 Lucide Icons များကို Import လုပ်ခြင်း
+import { 
+  ArrowLeft, 
+  Radio, 
+  ClipboardList, 
+  User, 
+  Phone, 
+  AlertTriangle,
+  Loader2,
+  Bike
+} from 'lucide-react';
+
+// Fix for default Leaflet marker icons
 const createIcon = (color) => new L.Icon({
   iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${color}.png`,
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
@@ -23,120 +35,195 @@ const icons = {
   driver: createIcon('red')
 };
 
-// Component helper to auto-center or fit map boundaries when coordinates update
+// 🌍 Map Viewport Controller to auto-center on Driver Movement
 const MapController = ({ driverLoc, pickupLoc, deliveryLoc }) => {
   const map = useMap();
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      map.invalidateSize();
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [map]);
+
   useEffect(() => {
     const bounds = [];
-    if (pickupLoc) bounds.push(pickupLoc);
-    if (deliveryLoc) bounds.push(deliveryLoc);
-    if (driverLoc) bounds.push(driverLoc);
+    if (pickupLoc && pickupLoc[0]) bounds.push(pickupLoc);
+    if (deliveryLoc && deliveryLoc[0]) bounds.push(deliveryLoc);
+    if (driverLoc && driverLoc[0]) bounds.push(driverLoc);
 
     if (bounds.length > 0) {
-      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+      try {
+        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
+      } catch (e) {
+        console.error("Map bounding adjustment error:", e);
+      }
     }
-  }, [driverLoc, pickupLoc, deliveryLoc, map]);
+  }, [pickupLoc, deliveryLoc, driverLoc, map]);
+
   return null;
 };
 
+// 🗺️ OSRM Driving Route Drawing Component for Customer View
+const RoutingMachine = ({ fromCoords, toCoords }) => {
+  const [routeCoordinates, setRouteCoordinates] = useState([]);
+
+  useEffect(() => {
+    if (!fromCoords || !toCoords || !fromCoords[0] || !toCoords[0]) return;
+
+    const url = `https://router.project-osrm.org/route/v1/driving/${fromCoords[1]},${fromCoords[0]};${toCoords[1]},${toCoords[0]}?overview=full&geometries=geojson`;
+
+    fetch(url)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.routes && data.routes.length > 0) {
+          const coords = data.routes[0].geometry.coordinates.map((coord) => [coord[1], coord[0]]);
+          setRouteCoordinates(coords);
+        }
+      })
+      .catch((err) => console.error('Error rendering customer route vectors:', err));
+  }, [fromCoords, toCoords]);
+
+  if (routeCoordinates.length === 0) return null;
+
+  return <Polyline positions={routeCoordinates} color="#2563eb" weight={5} opacity={0.7} dashArray="10, 10" />;
+};
+
 const LiveTrack = () => {
-  const { id } = useParams();
+  const { orderId } = useParams();
   const navigate = useNavigate();
+  
   const [parcel, setParcel] = useState(null);
   const [driverLocation, setDriverLocation] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // 1. Fetch initial parcel configurations directly from your Spring Boot API
+  // 1. Fetch initial parcel details and driver's snapshot position
   useEffect(() => {
     let isMounted = true;
     const fetchParcelDetails = async () => {
       try {
         setIsLoading(true);
-        const response = await api.get(`/orders/${id}`);
-        if (isMounted) {
+        setError('');
+        
+        const response = await api.get(`/parcels/public/track/${orderId}`);
+        
+        if (isMounted && response.data) {
           setParcel(response.data);
-          // If driver is already moving, set initial driver location from response if available
-          if (response.data.driverLatitude && response.data.driverLongitude) {
-            setDriverLocation([response.data.driverLatitude, response.data.driverLongitude]);
+          
+          const driverLat = response.data.driverLatitude;
+          const driverLng = response.data.driverLongitude;
+          if (driverLat !== undefined && driverLat !== null && driverLng !== undefined && driverLng !== null) {
+            const lat = parseFloat(driverLat);
+            const lng = parseFloat(driverLng);
+            if (!isNaN(lat) && !isNaN(lng)) {
+              console.log("📍 Initial Driver Location Located:", [lat, lng]);
+              setDriverLocation([lat, lng]);
+            }
           }
         }
       } catch (err) {
-        if (isMounted) setError('Failed to fetch tracking details for this parcel.');
-        console.error(err);
+        console.error("API Fetch Error:", err);
+        if (isMounted) setError('Could not pull tracking information.');
       } finally {
         if (isMounted) setIsLoading(false);
       }
     };
-    fetchParcelDetails();
+    
+    if (orderId) {
+      fetchParcelDetails();
+    }
     return () => { isMounted = false; };
-  }, [id]);
+  }, [orderId]);
 
-  // 2. Establish Real-time WebSocket subscription via our unified custom hook
-  // Listens directly to the outbound channel topic schema defined in your backend service broadcasts
-  const brokerTopicDestination = `/topic/track/${id}`;
-  const { status: wsStatus } = useWebSocket(brokerTopicDestination, (locationData) => {
-    if (locationData && locationData.latitude && locationData.longitude) {
-      console.log('🛰️ Inbound Telemetry Frame Caught:', locationData);
-      setDriverLocation([locationData.latitude, locationData.longitude]);
+  // =========================================================================
+  // ✅ 2. Real-Time Dynamic STOMP Subscriber Pipe (MATCHED WITH BACKEND)
+  // =========================================================================
+  const driverUsername = parcel?.driverProfile?.user?.username;
+  const brokerTopicDestination = driverUsername ? `/topic/driver-location/${driverUsername}` : null;
+  
+  const { isConnected } = useWebSocket(brokerTopicDestination, (locationData) => {
+    if (locationData && locationData.latitude !== undefined && locationData.longitude !== undefined) {
+      console.log('🛰️ Telemetry Frame Captured in Customer View:', locationData);
+      const lat = parseFloat(locationData.latitude);
+      const lng = parseFloat(locationData.longitude);
+      if (!isNaN(lat) && !isNaN(lng)) {
+        setDriverLocation([lat, lng]); 
+      }
     }
     
-    // Auto-update order life-cycle status if modified in the outbound packet frame
-    if (locationData.status && parcel && parcel.status !== locationData.status) {
-      setParcel(prev => ({ ...prev, status: locationData.status }));
+    if (locationData && locationData.status && parcel && parcel.status !== locationData.status) {
+      setParcel(prev => prev ? { ...prev, status: locationData.status } : null);
     }
   });
 
   if (isLoading) {
     return (
-      <div className="p-12 flex justify-center items-center font-sans">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent"></div>
+      <div className="p-12 flex justify-center items-center bg-slate-50 min-h-screen font-sans">
+        <div className="flex flex-col items-center gap-3">
+          {/* 🔄 Lucide Loader Icon */}
+          <Loader2 className="h-8 w-8 animate-spin text-amber-500" />
+          <p className="text-xs text-gray-500 font-semibold uppercase tracking-wider">Syncing Telemetry...</p>
+        </div>
       </div>
     );
   }
 
   if (error || !parcel) {
     return (
-      <div className="p-6 max-w-4xl mx-auto font-sans">
-        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-lg font-medium">⚠️ {error || 'Parcel context not found.'}</div>
-        <button onClick={() => navigate('/customer/orders')} className="mt-4 text-sm font-semibold text-blue-600 hover:underline">← Back to Orders</button>
+      <div className="p-6 max-w-4xl mx-auto font-sans text-left mt-10">
+        <div className="bg-red-50 border border-red-200 text-red-700 p-4 rounded-xl font-medium shadow-sm flex items-center gap-2">
+          {/* ⚠️ Lucide Alert Icon */}
+          <AlertTriangle className="w-5 h-5 text-red-600 shrink-0" />
+          <span>{error || 'Active package record context missing.'}</span>
+        </div>
+        <button 
+          onClick={() => navigate('/customer/orders')} 
+          className="mt-4 text-sm font-bold text-amber-600 hover:text-amber-700 transition flex items-center gap-1.5"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to Orders List
+        </button>
       </div>
     );
   }
 
-  const pickupCoords = [parcel.pickupLatitude, parcel.pickupLongitude];
-  const deliveryCoords = [parcel.deliveryLatitude, parcel.deliveryLongitude];
+  const pickupCoords = [parseFloat(parcel.pickupLatitude), parseFloat(parcel.pickupLongitude)];
+  const deliveryCoords = [parseFloat(parcel.deliveryLatitude), parseFloat(parcel.deliveryLongitude)];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 font-sans">
-      {/* Top Breadcrumb & Status Panel */}
+    <div className="max-w-6xl mx-auto space-y-6 font-sans text-left px-4 py-6">
+      {/* Top Header Panel */}
       <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <button onClick={() => navigate('/customer/orders')} className="text-xs font-bold text-gray-500 hover:text-blue-600 uppercase tracking-wider mb-1 flex items-center gap-1">
-            ← Return to History
+          <button 
+            onClick={() => navigate('/customer/orders')} 
+            className="text-xs font-bold text-gray-400 hover:text-amber-600 uppercase tracking-wider mb-1 flex items-center gap-1 transition"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Return to History
           </button>
           <h2 className="text-xl font-bold text-gray-900 tracking-tight">
-            Tracking Shipment <span className="font-mono text-blue-600">#{parcel.trackingNumber}</span>
+            Tracking ID <span className="font-mono text-amber-600">#{parcel.trackingNumber || 'N/A'}</span>
           </h2>
-          <p className="text-sm text-gray-500 mt-0.5">Item: {parcel.title}</p>
+          <p className="text-xs text-gray-500 mt-0.5">Item: {parcel.title}</p>
         </div>
+        
         <div className="flex items-center gap-4 bg-gray-50 px-4 py-2 rounded-lg border border-gray-100">
           <div className="flex items-center gap-1.5">
-            <span className={`h-2 w-2 rounded-full ${wsStatus === 'CONNECTED' ? 'bg-emerald-500 animate-pulse' : 'bg-rose-400'}`} />
-            <span className="text-xs font-bold text-gray-400 uppercase">Stream: {wsStatus}</span>
+            <span className={`h-2 w-2 rounded-full ${isConnected ? 'bg-emerald-500 animate-pulse' : 'bg-rose-400'}`} />
+            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Stream: {isConnected ? 'LIVE' : 'OFFLINE'}</span>
           </div>
           <div className="h-4 w-[1px] bg-gray-200" />
           <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-gray-500 uppercase">Live Status:</span>
+            <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Status:</span>
             <StatusBadge status={parcel.status} />
           </div>
         </div>
       </div>
 
-      {/* Main Grid Layout: Leaflet Map + Delivery Logs Context */}
+      {/* Main Grid Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Map Container Block */}
-        <div className="lg:col-span-2 h-[450px] bg-gray-100 rounded-xl border border-gray-200 overflow-hidden shadow-sm z-10 relative">
+        {/* Leaflet Live Map Box */}
+        <div className="lg:col-span-2 h-[450px] bg-slate-100 rounded-xl border border-gray-200 overflow-hidden shadow-sm z-10 relative">
           <MapContainer center={pickupCoords} zoom={13} className="h-full w-full">
             <TileLayer
               attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -144,64 +231,98 @@ const LiveTrack = () => {
             />
             <MapController driverLoc={driverLocation} pickupLoc={pickupCoords} deliveryLoc={deliveryCoords} />
             
-            {/* Pickup Location Anchor */}
-            <Marker position={pickupCoords} icon={icons.pickup}>
-              <Popup><div className="font-sans font-semibold">📍 Pickup Location</div></Popup>
-            </Marker>
-
-            {/* Delivery Destination Anchor */}
-            <Marker position={deliveryCoords} icon={icons.delivery}>
-              <Popup><div className="font-sans font-semibold">🏁 Destination Address</div></Popup>
-            </Marker>
-
-            {/* Dynamic Real-time Driver Tracker Anchor */}
+            {/* Draws route line from current driver position to customer destination */}
             {driverLocation && (
+              <RoutingMachine fromCoords={driverLocation} toCoords={deliveryCoords} />
+            )}
+
+            <Marker position={pickupCoords} icon={icons.pickup}>
+              <Popup><div className="font-sans font-semibold text-xs">📍 Pickup Address</div></Popup>
+            </Marker>
+
+            <Marker position={deliveryCoords} icon={icons.delivery}>
+              <Popup><div className="font-sans font-semibold text-xs">📍Drop-off Destination</div></Popup>
+            </Marker>
+
+            {/* Live Driver Position Tracking Marker */}
+            {driverLocation && driverLocation[0] && !isNaN(driverLocation[0]) && (
               <Marker position={driverLocation} icon={icons.driver}>
-                <Popup><div className="font-sans font-semibold text-red-600">🚴 Courier is here</div></Popup>
+                <Popup>
+                  <div className="font-sans font-semibold text-xs text-rose-600 font-mono flex items-center gap-1.5">
+                    <Bike className="w-4 h-4 text-rose-500 animate-bounce" /> 
+                    <span>Active Courier Pipeline</span>
+                  </div>
+                </Popup>
               </Marker>
             )}
           </MapContainer>
         </div>
 
-        {/* Informational Sidebar Container */}
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-5">
-          <h3 className="text-md font-bold text-gray-900 border-b border-gray-100 pb-3">Shipment Metadata</h3>
-          
-          <div className="space-y-3 text-sm">
-            <div>
-              <span className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Receiver</span>
-              <p className="font-semibold text-gray-900 mt-0.5">{parcel.receiverName}</p>
-              <p className="text-xs text-gray-500 font-mono">{parcel.receiverPhone}</p>
-            </div>
-
-            <div>
-              <span className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Pickup Warehouse / Point</span>
-              <p className="text-gray-700 mt-0.5 leading-relaxed text-xs">{parcel.pickupAddress}</p>
-            </div>
-
-            <div>
-              <span className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Drop-off Destination</span>
-              <p className="text-gray-700 mt-0.5 leading-relaxed text-xs">{parcel.deliveryAddress}</p>
-            </div>
-
-            {parcel.description && (
+        {/* Info Right Sidebar */}
+        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-5 flex flex-col justify-between">
+          <div className="space-y-5">
+            <h3 className="text-xs font-bold text-gray-900 border-b border-gray-100 pb-3 uppercase tracking-wider flex items-center gap-1.5">
+              {/* 📋 Lucide Clipboard List Icon */}
+              <ClipboardList className="w-4 h-4 text-slate-500" />
+              Order Information
+            </h3>
+            
+            <div className="space-y-3.5 text-xs">
               <div>
-                <span className="block text-xs font-bold text-gray-400 uppercase tracking-wider">Note to Driver</span>
-                <p className="text-gray-600 mt-0.5 italic text-xs bg-gray-50 p-2.5 rounded-lg border border-gray-100">"{parcel.description}"</p>
+                <span className="block font-bold text-gray-400 uppercase tracking-wider text-[10px]">Receiver Details</span>
+                <p className="font-semibold text-gray-800 mt-0.5">{parcel.receiverName || 'N/A'}</p>
+                <p className="text-[11px] text-gray-500 font-mono mt-0.5">{parcel.receiverPhone || ''}</p>
+              </div>
+
+              <div>
+                <span className="block font-bold text-gray-400 uppercase tracking-wider text-[10px]">Pickup Source Address</span>
+                <p className="text-gray-700 mt-0.5 leading-relaxed font-medium">{parcel.pickupAddress || 'Unassigned warehouse'}</p>
+              </div>
+
+              <div>
+                <span className="block font-bold text-gray-400 uppercase tracking-wider text-[10px]">Delivery Drop Address</span>
+                <p className="text-gray-700 mt-0.5 leading-relaxed font-medium">{parcel.deliveryAddress || 'Unassigned endpoint'}</p>
+              </div>
+            </div>
+          </div>
+          
+          {/* Driver Details Card Layout */}
+          <div className="border-t border-gray-100 pt-4 mt-4 text-xs">
+            <span className="block font-bold text-gray-400 uppercase tracking-wider mb-2 text-[10px]">
+              Driver Details
+            </span>
+            {parcel?.driverName ? (
+              <div className="p-3 bg-amber-50 rounded-lg border border-amber-100 space-y-2">
+                <div className="flex items-center gap-2 text-gray-900 font-semibold text-sm">
+                  {/* 👤 Lucide User Icon */}
+                  <User className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>{parcel.driverName}</span>
+                </div>
+                
+                <div className="flex items-center gap-2 text-amber-600 font-mono text-xs">
+                  {/* 📞 Lucide Phone Icon */}
+                  <Phone className="w-4 h-4 text-amber-500 shrink-0" />
+                  <span className="hover:underline cursor-pointer">{parcel.driverPhone || 'ဖုန်းနံပါတ် မရှိပါ'}</span>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5 p-3 bg-rose-50 text-rose-600 font-medium border border-rose-100 rounded-lg animate-pulse text-xs">
+                <AlertTriangle className="w-4 h-4 text-rose-500 shrink-0" />
+                <span>No Assign yet</span>
               </div>
             )}
           </div>
 
-          {/* Connection Status Flag */}
           <div className="pt-4 border-t border-gray-100">
-            {parcel.status === 'PICKED_UP' || parcel.status === 'DELIVERING' || parcel.status === 'IN_TRANSIT' ? (
-              <div className="flex items-center gap-2 text-xs text-green-600 bg-green-50 px-3 py-2 rounded-lg font-medium">
-                <span className="h-2 w-2 rounded-full bg-green-500 animate-pulse"></span>
-                Listening to dynamic courier GPS streams...
+            {parcel.status === 'IN_TRANSIT' ? (
+              <div className="flex items-center gap-2 text-[11px] text-green-700 bg-green-50 px-3 py-2 border border-green-200 rounded-lg font-semibold animate-pulse">
+                {/* 📡 Lucide Radio Broadcast Icon */}
+                <Radio className="w-3.5 h-3.5 text-green-600 animate-pulse" />
+                GPS Telemetry Stream Active...
               </div>
             ) : (
-              <div className="text-xs text-gray-400 bg-gray-50 p-2.5 rounded-lg text-center">
-                GPS pipeline activates once courier picks up the package.
+              <div className="text-[11px] text-gray-400 bg-gray-50 p-2.5 rounded-lg text-center font-medium border border-dashed">
+                Pipeline streams fire up as soon as status flips to transit.
               </div>
             )}
           </div>

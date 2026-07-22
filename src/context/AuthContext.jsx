@@ -25,38 +25,35 @@ export const AuthProvider = ({ children }) => {
 
   // Fix: Parameter အား email မှ username သို့ ပြောင်းလဲ၍ Backend ကိုက်ညီအောင် ပြင်ဆင်ခြင်း
   const login = async (username, password) => {
-    setLoading(true);
-    try {
-      // Targeting Spring Boot AuthController @PostMapping("/login")
-      // Backend စမ်းသပ်ချက်အရ { username, password } အား ပေးပို့ရန် လိုအပ်သည်
-      const response = await api.post('/auth/login', { username, password });
-      
-      // Backend AuthResponse Structure: { token, tokenType, username, email, role }
-      const { token, username: resUsername, email: userEmail, role } = response.data; 
+  setLoading(true);
+  try {
+    const response = await api.post('/auth/login', { username, password });
+    const { token, username: resUsername, email: userEmail, role } = response.data; 
 
-      // Spring Boot မှ ပေးပို့လာသော data များအား Frontend Session Context Capsule အဖြစ် ပြန်လည်ဖွဲ့စည်းခြင်း
-      const userProfile = {
-        username: resUsername,
-        email: userEmail,
-        role
-      };
+    // 💡 Spring Boot က "ROLE_ADMIN" လို့ ပေးရင် "ADMIN" ဖြစ်အောင် သန့်စင်ပေးခြင်း
+    const cleanRole = role ? role.replace('ROLE_', '') : '';
 
-      // Save credentials into local storage for session persistence
-      localStorage.setItem('parcelflow_token', token);
-      localStorage.setItem('parcelflow_user', JSON.stringify(userProfile));
-      
-      setUser(userProfile);
-      return { success: true, role: userProfile.role };
-    } catch (error) {
-      return {
-        success: false,
-        message: error.response?.data?.message || 'Login failed. Please verify credentials.',
-      };
-    } finally {
-      setLoading(false);
-    }
-  };
+    const userProfile = {
+      username: resUsername,
+      email: userEmail,
+      role: cleanRole
+    };
 
+    localStorage.setItem('parcelflow_token', token);
+    localStorage.setItem('parcelflow_user', JSON.stringify(userProfile));
+    
+    setUser(userProfile);
+    return { success: true, role: userProfile.role };
+  } catch (error) {
+    return {
+      success: false,
+      message: error.response?.data?.message || 'Login failed. Please verify credentials.',
+    };
+  } finally {
+    setLoading(false);
+  }
+};
+ 
   // Fix: Register လုပ်ရာတွင် Backend DTO မှ လိုအပ်သော Parameter ၆ ခုလုံး အပြည့်အစုံ ပေးပို့ခြင်း
   const register = async (username, email, fullName, password, phoneNumber, role = 'CUSTOMER') => {
     setLoading(true);
@@ -100,7 +97,19 @@ export const AuthProvider = ({ children }) => {
     setUser(null);
   };
 
-  const value = {
+	const value = {
+  user,
+  loading,
+  login,
+  register,
+  logout,
+  isAuthenticated: !!user,
+  // 💡 Backend က ROLE_ ပါသည်ဖြစ်စေ၊ မပါသည်ဖြစ်စေ နှစ်မျိုးလုံး အလုပ်လုပ်အောင် စစ်ခိုင်းထားပါတယ်
+  isAdmin: user?.role === 'ADMIN' || user?.role === 'ROLE_ADMIN',
+  isDriver: user?.role === 'DRIVER' || user?.role === 'ROLE_DRIVER',
+  isCustomer: user?.role === 'CUSTOMER' || user?.role === 'ROLE_CUSTOMER'
+};
+  /*const value = {
     user,
     loading,
     login,
@@ -110,7 +119,7 @@ export const AuthProvider = ({ children }) => {
     isAdmin: user?.role === 'ADMIN',
     isDriver: user?.role === 'DRIVER',
     isCustomer: user?.role === 'CUSTOMER'
-  };
+  };*/
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

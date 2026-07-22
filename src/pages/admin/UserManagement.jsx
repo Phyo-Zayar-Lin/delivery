@@ -1,6 +1,18 @@
 import React, { useState, useEffect } from 'react';
+import { 
+  RefreshCw, 
+  Check, 
+  AlertTriangle, 
+  Trash2, 
+  Inbox, 
+  CreditCard, 
+  ChevronLeft, 
+  ChevronRight, 
+  X,
+  Edit,
+  UserCheck
+} from 'lucide-react';
 import api from '../../services/api';
-import StatusBadge from '../../components/StatusBadge';
 
 const UserManagement = () => {
   const [users, setUsers] = useState([]);
@@ -8,48 +20,48 @@ const UserManagement = () => {
   const [error, setError] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
-  const [showCreateModal, setShowCreateModal] = useState(false);
-
-  // Form Registration State (RegisterRequest Specification နှင့် ကွက်တိကိုက်ညီစေရန်)
-  const [formData, setFormData] = useState({
-    username: '',
-    password: '',
-    email: '',
-    fullName: '',
-    phoneNumber: '',
-    role: 'CUSTOMER',
-    vehicleNumber: '',
-    vehicleType: 'MOTORCYCLE'
-  });
   
+  // Pagination State Configuration
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10; // Displays 10 entries per page
+  
+  // Modals Controlling States
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editingUser, setEditingUser] = useState(null);
+  
+  // Update/Edit Form State
+  const [editFormData, setEditFormData] = useState({
+    fullName: '',
+    email: '',
+    phoneNumber: '',
+    vehicleNumber: ''
+  });
+
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // ၁။ ကနဦး Users စာရင်းအား ဆွဲယူခြင်း
-  // (မှတ်ချက် - အကယ်၍ Backend တွင် GET /api/users သီးသန့်မရှိသေးပါက ယာယီ Mock Data ဖြင့် fallback လုပ်ပေးထားမည်)
+  // Custom Toast/Alert Modal State
+  const [notification, setNotification] = useState({ show: false, title: '', desc: '', type: 'success' });
+  
+  // Custom Delete Confirmation Modal State
+  const [deleteConfirm, setDeleteConfirm] = useState({ show: false, id: null, name: '' });
+
+  // Fetch initial user list
   const fetchUsers = async () => {
     try {
       setLoading(true);
       setError('');
-      const response = await api.get('/api/users'); // Admin role ဖြင့် သိမ်းဆည်းထားသော user lookup route
-      setUsers(response.data);
+      const response = await api.get('/users'); 
+      setUsers(response?.data || []);
     } catch (err) {
-      console.warn('Direct GET /api/users endpoint missing, falling back to aggregate driver data...', err);
-      try {
-        // Fallback: စနစ်ထဲမှ အွန်လိုင်းဒရိုင်ဘာများနှင့် ပါဆယ်လ်ပါ ဒေတာများမှတစ်ဆင့် user profile များကို စုစည်းပြသခြင်း
-        const driversRes = await api.get('/api/drivers/available');
-        const fallbackUsers = driversRes.data.map(d => ({
-          id: d.id,
-          username: d.user?.username || 'driver_' + d.id,
-          fullName: d.user?.fullName || 'Fleet Driver',
-          email: d.user?.email || 'N/A',
-          phoneNumber: d.phoneNumber || 'N/A',
-          role: 'DRIVER',
-          createdAt: d.user?.createdAt || new Date().toISOString()
-        }));
-        setUsers(fallbackUsers);
-      } catch (fallbackErr) {
-        setError('အသုံးပြုသူစာရင်း ဆွဲယူရန် ပျက်ကွက်ခဲ့ပါသည်။');
+      console.error('🔴 Detailed Fetch Error:', err);
+      if (err.response) {
+        const serverMessage = err.response.data?.message || err.response.data;
+        setError(`Backend Error (${err.response.status}): ${typeof serverMessage === 'string' ? serverMessage : 'Access denied or data error.'}`);
+      } else if (err.request) {
+        setError('Network Error: Cannot connect to the backend server. Check the port number or network security.');
+      } else {
+        setError(`Error: ${err.message}`);
       }
     } finally {
       setLoading(false);
@@ -60,162 +72,290 @@ const UserManagement = () => {
     fetchUsers();
   }, []);
 
-  // ၂။ အကောင့်အသစ် ဖွင့်လှစ်ပေးခြင်း လုပ်ငန်းစဉ် (Create User)
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+  // Open Edit Modal
+  const openEditModal = (user) => {
+    setEditingUser(user);
+    setEditFormData({
+      fullName: user.fullName || '',
+      email: user.email || '',
+      phoneNumber: user.phoneNumber || '',
+      vehicleNumber: user.vehicleNumber || ''
+    });
+    setFormError('');
+    setShowEditModal(true);
   };
 
-  const handleCreateUser = async (e) => {
+  // Save updated data to the system (PUT /users/{id})
+  const handleUpdateUser = async (e) => {
     e.preventDefault();
     setFormError('');
     setSubmitting(true);
-
-    // Validation Checks
-    if (formData.username.length < 4 || formData.username.length > 20) {
-      setFormError('Username သည် စာလုံးရေ ၄ လုံးမှ ၂၀ လုံးအတွင်း ဖြစ်ရပါမည်။');
-      setSubmitting(false);
-      return;
-    }
-    if (formData.password.length < 6) {
-      setFormError('စကားဝှက်သည် အနည်းဆုံး စာလုံးရေ ၆ လုံး ရှိရပါမည်။');
-      setSubmitting(false);
-      return;
-    }
-
-    // Backend specification အတိုင်း payload တည်ဆောက်ခြင်း
-    const registrationPayload = {
-      username: formData.username,
-      password: formData.password,
-      email: formData.email,
-      fullName: formData.fullName,
-      phoneNumber: formData.phoneNumber,
-      role: formData.role,
-      ...(formData.role === 'DRIVER' && {
-        vehicleNumber: formData.vehicleNumber,
-        vehicleType: formData.vehicleType
-      })
-    };
-
     try {
-      // AuthController ၏ /api/auth/register endpoint သို့ ပို့လွှတ်ခြင်း
-      await api.post('/api/auth/register', registrationPayload);
+      await api.put(`/users/${editingUser.id}`, editFormData);
+      setShowEditModal(false);
       
-      // အောင်မြင်ပါက Form နှင့် UI အား Reset ချခြင်း
-      setShowCreateModal(false);
-      setFormData({
-        username: '',
-        password: '',
-        email: '',
-        fullName: '',
-        phoneNumber: '',
-        role: 'CUSTOMER',
-        vehicleNumber: '',
-        vehicleType: 'MOTORCYCLE'
+      setNotification({
+        show: true,
+        title: 'Update Successful',
+        desc: 'User details have been successfully updated in the system.',
+        type: 'success'
       });
-      alert('အသုံးပြုသူအသစ်အား စနစ်အတွင်းသို့ အောင်မြင်စွာ ထည့်သွင်းပြီးပါပြီ။');
-      fetchUsers(); // စာရင်းအား refresh ပြုလုပ်ခြင်း
+      fetchUsers();
     } catch (err) {
-      console.error('Account generation error:', err);
-      setFormError(err.response?.data?.message || 'အကောင့်ဆောက်ရန် ကြိုးပမ်းမှု မအောင်မြင်ပါ။');
+      setFormError(err.response?.data?.message || 'Failed to save changes.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  // ၃။ Client-side Filtering & Search Logic
+  // Open dialog to ask for delete confirmation
+  const openDeleteConfirmation = (id, name) => {
+    setDeleteConfirm({ show: true, id, name });
+  };
+
+  // Permanently delete account from the system (DELETE /users/{id})
+  const handleExecuteDelete = async () => {
+    const { id } = deleteConfirm;
+    setDeleteConfirm({ show: false, id: null, name: '' });
+    
+    try {
+      await api.delete(`/users/${id}`);
+      setNotification({
+        show: true,
+        title: 'Deleted Successfully',
+        desc: 'The user account has been permanently deleted from the system.',
+        type: 'success'
+      });
+      fetchUsers();
+    } catch (err) {
+      setNotification({
+        show: true,
+        title: 'Failed',
+        desc: err.response?.data?.message || 'Account deletion failed.',
+        type: 'error'
+      });
+    }
+  };
+
+  // Client-Side Dynamic Filtering and Search Engine
   const filteredUsers = users.filter(user => {
     const matchesRole = roleFilter === 'ALL' || user.role === roleFilter;
-    const matchesSearch = 
-      user.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.username.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      user.email.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesRole && matchesSearch;
+    const nameStr = user.fullName || '';
+    const nameUser = user.username || '';
+    const emailStr = user.email || '';
+    
+    return matchesRole && (
+      nameStr.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      nameUser.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      emailStr.toLowerCase().includes(searchTerm.toLowerCase())
+    );
   });
 
+  // Pagination Logic to Segment Data Items by 10
+  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+  const indexOfLastItem = currentPage * itemsPerPage;
+  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+  
+  // Stores the active 10 datasets currently displayed inside the table view
+  const currentUsers = filteredUsers.slice(indexOfFirstItem, indexOfLastItem);
+
+  // Helper actions to automatically reset page view index when running new filters or keywords
+  const handleRoleFilterChange = (role) => {
+    setRoleFilter(role);
+    setCurrentPage(1);
+  };
+
+  const handleSearchChange = (value) => {
+    setSearchTerm(value);
+    setCurrentPage(1);
+  };
+
   return (
-    <div className="space-y-6 font-sans text-left max-w-7xl mx-auto p-4">
-      {/* Top Banner Control Section */}
+    <div className="space-y-6 font-sans text-left max-w-7xl mx-auto w-full relative">
+      
+      {/* 1. CUSTOM NOTIFICATION ALERT MODAL */}
+      {notification.show && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-gray-100 text-center space-y-4">
+            <div className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto shadow-inner
+              ${notification.type === 'success' ? 'bg-emerald-50 text-emerald-500' : 'bg-rose-50 text-rose-500'}`}
+            >
+              {notification.type === 'success' ? <Check size={24} /> : <AlertTriangle size={24} />}
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-gray-900 font-extrabold text-base">{notification.title}</h3>
+              <p className="text-slate-600 text-xs leading-relaxed px-1">{notification.desc}</p>
+            </div>
+            <button
+              onClick={() => setNotification({ ...notification, show: false })}
+              className="w-full py-2.5 bg-slate-950 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer focus:outline-none"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 2. CUSTOM CONFIRMATION MODAL (DELETE BLOCK) */}
+      {deleteConfirm.show && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-gray-100 space-y-4 text-center">
+            <div className="w-14 h-14 bg-rose-50 text-rose-500 rounded-full flex items-center justify-center mx-auto shadow-inner">
+              <Trash2 size={24} />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-gray-955 font-black text-base">Are you sure?</h3>
+              <p className="text-slate-600 text-xs leading-relaxed">
+                Are you sure you want to permanently delete user <span className="font-extrabold text-slate-900">"{deleteConfirm.name}"</span> from the system? This action cannot be undone.
+              </p>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button
+                onClick={() => setDeleteConfirm({ show: false, id: null, name: '' })}
+                className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl text-xs transition-colors cursor-pointer focus:outline-none"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleExecuteDelete}
+                className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs transition-colors shadow-sm shadow-rose-600/10 cursor-pointer focus:outline-none"
+              >
+                Yes, Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Top Controller Section */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 tracking-tight">User Accounts Management</h1>
-          <p className="text-sm text-gray-500 mt-0.5">စနစ်အတွင်းရှိ အသုံးပြုသူများနှင့် ဒရိုင်ဘာများအားလုံး၏ အကောင့်များကို စီမံခန့်ခွဲရာနေရာ</p>
+          <p className="text-sm text-slate-600 mt-0.5">
+            A place to manage the accounts of all users and drivers in the system.
+          </p>
         </div>
+        
         <button 
-          onClick={() => setShowCreateModal(true)}
-          className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white font-bold text-sm rounded-xl shadow-sm transition-all"
+          onClick={fetchUsers}
+          disabled={loading}
+          className="px-4 py-1.5 text-xs font-bold bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-700 rounded-lg cursor-pointer transition-colors flex items-center gap-1.5"
         >
-          ➕ Create New Account
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+          <span>{loading ? 'Refreshing...' : 'Refresh'}</span>
         </button>
       </div>
 
-      {/* Filter and Query Input Section */}
+      {/* Real-time Query Filters Layout */}
       <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
         <div className="w-full md:w-1/3">
           <input
             type="text"
-            placeholder="အမည်၊ username သို့မဟုတ် email ဖြင့် ရှာဖွေရန်..."
+            placeholder="Search by name, username, or email..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-200 text-xs rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 bg-gray-50/50"
+            onChange={(e) => handleSearchChange(e.target.value)}
+            className="w-full px-4 py-2 border border-gray-200 text-xs rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 bg-gray-50/50 text-gray-800 placeholder-slate-500"
           />
         </div>
         <div className="flex gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
           {['ALL', 'ADMIN', 'DRIVER', 'CUSTOMER'].map((role) => (
             <button
               key={role}
-              onClick={() => setRoleFilter(role)}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+              onClick={() => handleRoleFilterChange(role)}
+              className={`px-4 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
                 roleFilter === role 
                   ? 'bg-amber-600 border-amber-700 text-white shadow-sm' 
-                  : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                  : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
               }`}
             >
-              {role === 'ALL' ? 'All Roles' : role}
+              {role}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Primary Data Grid / Table Content */}
+      {/* Grid Rendering Layout */}
       {loading ? (
         <div className="p-12 flex justify-center items-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-amber-500 border-t-transparent"></div>
         </div>
       ) : error ? (
-        <div className="bg-red-50 text-red-700 p-4 rounded-xl border border-red-100 text-xs font-semibold">{error}</div>
+        <div className="bg-red-50 text-red-700 p-4 rounded-xl border border-red-100 text-xs font-semibold flex justify-between items-center">
+          <span className="flex items-center gap-1.5"><AlertTriangle size={14} /> {error}</span>
+          <button onClick={fetchUsers} className="bg-red-100 hover:bg-red-200 px-3 py-1.5 rounded-md transition-all text-[11px] text-red-950 font-bold cursor-pointer flex items-center gap-1">
+            <RefreshCw size={12} /> Retry
+          </button>
+        </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-gray-50 border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider font-bold">
-                  <th className="p-4">Full Name / Username</th>
-                  <th className="p-4">Email</th>
-                  <th className="p-4">Phone Number</th>
-                  <th className="p-4">Account Type (Role)</th>
-                  <th className="p-4">Joined Date</th>
+                <tr className="bg-gray-50 border-b border-gray-100 text-slate-600 text-[11px] uppercase tracking-wider font-extrabold">
+                  <th className="p-4">ID</th>
+                  <th className="p-4">Full Name</th>
+                  <th className="p-4">Email Address</th>
+                  <th className="p-4">Phone</th>
+                  <th className="p-4">Role</th>
+                  <th className="p-4 text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
+              <tbody className="divide-y divide-gray-100 text-xs text-gray-800">
                 {filteredUsers.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="p-8 text-center text-gray-400 font-medium">ကိုက်ညီသော သုံးစွဲသူ မရှိပါ။</td>
+                    <td colSpan="6" className="p-8 text-center text-slate-500 font-bold">
+                      <div className="flex flex-col items-center justify-center gap-1 text-slate-400">
+                        <Inbox size={24} />
+                        <span>No users found in this category.</span>
+                      </div>
+                    </td>
                   </tr>
                 ) : (
-                  filteredUsers.map((user) => (
+                  /* Map structure loop rendering exclusively the active 10 datasets matching pagination config */
+                  currentUsers.map((user) => (
                     <tr key={user.id} className="hover:bg-gray-50/50 transition-colors">
+                      <td className="p-4 font-mono font-bold text-slate-500">#{user.id}</td>
                       <td className="p-4">
-                        <div className="font-bold text-gray-900 text-sm">{user.fullName}</div>
-                        <div className="text-gray-400 font-mono text-[11px] mt-0.5">@{user.username}</div>
+                        <div className="font-extrabold text-gray-900 text-sm">{user.fullName || user.username}</div>
+                        <div className="text-slate-500 font-mono text-[11px] mt-0.5">@{user.username}</div>
                       </td>
-                      <td className="p-4 font-medium">{user.email}</td>
-                      <td className="p-4 font-mono text-gray-600">{user.phoneNumber || 'N/A'}</td>
+                      <td className="p-4 font-bold text-slate-700">{user.email}</td>
                       <td className="p-4">
-                        <StatusBadge status={user.role} />
+                        <div className="font-mono font-bold text-gray-700">{user.phoneNumber || 'N/A'}</div>
+                        {user.role === 'DRIVER' && (
+                          <div className="text-[10px] text-amber-700 font-black mt-0.5 flex items-center gap-1">
+                            <CreditCard size={11} /> {user.vehicleNumber || 'No Plate'} ({user.vehicleType || 'MOTORCYCLE'})
+                          </div>
+                        )}
                       </td>
-                      <td className="p-4 text-gray-400 font-mono">
-                        {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
+                      <td className="p-4">
+                        <span className={`px-2.5 py-1 rounded-md text-[10px] font-black tracking-wide uppercase ${
+                          user.role === 'ADMIN' ? 'bg-purple-50 text-purple-700 border border-purple-200' :
+                          user.role === 'DRIVER' ? 'bg-blue-50 text-blue-700 border border-blue-200' :
+                          'bg-slate-50 text-slate-700 border border-slate-200'
+                        }`}>
+                          {user.role}
+                        </span>
+                      </td>
+                      <td className="p-4 text-center flex justify-center gap-1.5 items-center">
+                        {user.role !== 'ADMIN' ? (
+                          <>
+                            <button 
+                              onClick={() => openEditModal(user)} 
+                              className="px-2.5 py-1.5 bg-sky-50 text-sky-700 border border-sky-200 rounded-lg hover:bg-sky-100 font-extrabold transition-all cursor-pointer flex items-center gap-1"
+                            >
+                              <Edit size={12} /> Edit
+                            </button>
+                            <button 
+                              onClick={() => openDeleteConfirmation(user.id, user.fullName || user.username)} 
+                              className="px-2.5 py-1.5 bg-rose-50 text-rose-700 border border-rose-200 rounded-lg hover:bg-rose-100 font-extrabold transition-all cursor-pointer flex items-center gap-1"
+                            >
+                              <Trash2 size={12} /> Delete
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-slate-500 font-bold italic select-none flex items-center gap-1"><UserCheck size={12} /> Protected</span>
+                        )}
                       </td>
                     </tr>
                   ))
@@ -223,95 +363,129 @@ const UserManagement = () => {
               </tbody>
             </table>
           </div>
+
+          {/* Active Navigation Controllers Embedded for Managing Pagination Toggles */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/50 px-6 py-4">
+              {/* Mobile View Responsive Button */}
+              <div className="flex flex-1 justify-between sm:hidden">
+                <button
+                  onClick={() => {
+                    setCurrentPage(prev => Math.max(prev - 1, 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  disabled={currentPage === 1}
+                  className="px-4 py-2 text-xs font-bold border border-gray-300 rounded-md bg-white text-gray-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+                >
+                  <ChevronLeft size={14} /> Previous
+                </button>
+                <button
+                  onClick={() => {
+                    setCurrentPage(prev => Math.min(prev + 1, totalPages));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  disabled={currentPage === totalPages}
+                  className="ml-3 px-4 py-2 text-xs font-bold border border-gray-300 rounded-md bg-white text-gray-700 disabled:opacity-40 cursor-pointer inline-flex items-center gap-1"
+                >
+                  Next <ChevronRight size={14} />
+                </button>
+              </div>
+
+              {/* Desktop View Pagination Detail & Indicator Buttons */}
+              <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-xs text-slate-600 font-medium">
+                    Showing <span className="font-extrabold text-gray-900">{indexOfFirstItem + 1}</span> 
+                    
+                    of <span className="font-extrabold text-gray-900">{filteredUsers.length}</span> users
+                  </p>
+                </div>
+                <div>
+                  <nav className="inline-flex -space-x-px rounded-md shadow-xs bg-white border border-gray-200 overflow-hidden" aria-label="Pagination">
+                    {/* Backward Button */}
+                    <button
+                      onClick={() => {
+                        setCurrentPage(prev => Math.max(prev - 1, 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      disabled={currentPage === 1}
+                      className="px-3 py-2 text-slate-500 hover:bg-gray-50 font-bold border-r border-gray-200 disabled:opacity-30 cursor-pointer"
+                    >
+                      <ChevronLeft size={14} />
+                    </button>
+                    
+                    {/* Number List */}
+                    {[...Array(totalPages)].map((_, index) => (
+                      <button
+                        key={index + 1}
+                        onClick={() => {
+                          setCurrentPage(index + 1);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`px-4 py-2 text-xs font-extrabold border-r border-gray-200 cursor-pointer last:border-r-0 ${
+                          currentPage === index + 1
+                            ? 'bg-amber-500 text-slate-950 font-black'
+                            : 'text-slate-700 hover:bg-gray-50'
+                        }`}
+                      >
+                        {index + 1}
+                      </button>
+                    ))}
+
+                    {/* Forward Button */}
+                    <button
+                      onClick={() => {
+                        setCurrentPage(prev => Math.min(prev + 1, totalPages));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      disabled={currentPage === totalPages}
+                      className="px-3 py-2 text-slate-500 hover:bg-gray-50 font-bold disabled:opacity-30 cursor-pointer"
+                    >
+                      <ChevronRight size={14} />
+                    </button>
+                  </nav>
+                </div>
+              </div>
+            </div>
+          )}
+
         </div>
       )}
 
-      {/* Account Creation Modal Section */}
-      {showCreateModal && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-xl w-full shadow-2xl border border-gray-100 flex flex-col max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-              <h3 className="text-md font-bold text-gray-900">အကောင့်အသစ် ဖန်တီးပေးခြင်း</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-gray-400 hover:text-gray-600 font-bold text-sm">✕</button>
+      {/* EDIT ACCOUNT MODAL */}
+      {showEditModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex justify-center items-center z-50 p-4 transition-all">
+          <div className="bg-white rounded-xl max-w-md w-full shadow-2xl p-6 space-y-4 transition-all transform scale-100">
+            <div className="flex justify-between items-center border-b pb-2">
+              <h3 className="text-sm font-black text-gray-900">Edit Details (ID: #{editingUser?.id})</h3>
+              <button onClick={() => setShowEditModal(false)} className="text-slate-600 font-bold hover:text-gray-800 cursor-pointer"><X size={16} /></button>
             </div>
             
-            <form onSubmit={handleCreateUser} className="p-6 overflow-y-auto space-y-4 text-xs flex-1">
-              {formError && (
-                <div className="bg-red-50 text-red-700 p-3 rounded-lg border border-red-100 font-medium">{formError}</div>
-              )}
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="font-bold text-gray-600">Username *</label>
-                  <input type="text" name="username" required value={formData.username} onChange={handleInputChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"/>
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-gray-600">Password *</label>
-                  <input type="password" name="password" required value={formData.password} onChange={handleInputChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"/>
-                </div>
-              </div>
-
+            <form onSubmit={handleUpdateUser} className="space-y-4 text-xs">
+              {formError && <div className="bg-red-50 text-red-700 p-2.5 rounded-lg border font-medium">{formError}</div>}
               <div className="space-y-1">
-                <label className="font-bold text-gray-600">Full Name *</label>
-                <input type="text" name="fullName" required value={formData.fullName} onChange={handleInputChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"/>
+                <label className="font-extrabold text-slate-700">Full Name</label>
+                <input type="text" required value={editFormData.fullName} onChange={(e) => { setEditFormData({...editFormData, fullName: e.target.value}); if(formError) setFormError(''); }} className="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-amber-500 focus:outline-none" />
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="font-bold text-gray-600">Email Address *</label>
-                  <input type="email" name="email" required value={formData.email} onChange={handleInputChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"/>
-                </div>
-                <div className="space-y-1">
-                  <label className="font-bold text-gray-600">Phone Number *</label>
-                  <input type="text" name="phoneNumber" required value={formData.phoneNumber} onChange={handleInputChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"/>
-                </div>
-              </div>
-
               <div className="space-y-1">
-                <label className="font-bold text-gray-600">System Privilege Role *</label>
-                <select name="role" value={formData.role} onChange={handleInputChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white">
-                  <option value="CUSTOMER">CUSTOMER</option>
-                  <option value="DRIVER">DRIVER (Fleet Agent)</option>
-                  <option value="ADMIN">ADMIN</option>
-                </select>
+                <label className="font-extrabold text-slate-700">Email Address</label>
+                <input type="email" required value={editFormData.email} onChange={(e) => { setEditFormData({...editFormData, email: e.target.value}); if(formError) setFormError(''); }} className="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-amber-500 focus:outline-none" />
+              </div>
+              <div className="space-y-1">
+                <label className="font-extrabold text-slate-700">Phone Number</label>
+                <input type="text" required value={editFormData.phoneNumber} onChange={(e) => { setEditFormData({...editFormData, phoneNumber: e.target.value}); if(formError) setFormError(''); }} className="w-full px-3 py-2 border rounded-lg focus:ring-1 focus:ring-amber-500 focus:outline-none" />
               </div>
 
-              {/* Fleet Metadata Fields: Role က DRIVER ဖြစ်မှသာ Dynamic ပေါ်လာမည် */}
-              {formData.role === 'DRIVER' && (
-                <div className="p-4 bg-amber-50/50 border border-amber-100 rounded-xl space-y-3 animate-in slide-in-from-top-2 duration-200">
-                  <h4 className="font-bold text-amber-800 text-sm border-b border-amber-100 pb-1">ယာဉ်မောင်း သတ်မှတ်ချက်များ (Fleet Metadata)</h4>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="font-bold text-gray-600">Vehicle Number (ယာဉ်အမှတ်)</label>
-                      <input type="text" name="vehicleNumber" placeholder="e.g., YGN-2W/1234" value={formData.vehicleNumber} onChange={handleInputChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white"/>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="font-bold text-gray-600">Vehicle Type (ယာဉ်အမျိုးအစား)</label>
-                      <select name="vehicleType" value={formData.vehicleType} onChange={handleInputChange} className="w-full px-3 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none bg-white">
-                        <option value="MOTORCYCLE">MOTORCYCLE (ဆိုင်ကယ်)</option>
-                        <option value="VAN">VAN (အသေးစား ကုန်တင်ယာဉ်)</option>
-                        <option value="TRUCK">TRUCK (တွဲကားကြီး)</option>
-                      </select>
-                    </div>
-                  </div>
+              {editingUser?.role === 'DRIVER' && (
+                <div className="space-y-1 p-3 bg-amber-50/50 border border-amber-100 rounded-lg">
+                  <label className="font-extrabold text-amber-800">Vehicle Plate Number</label>
+                  <input type="text" value={editFormData.vehicleNumber} onChange={(e) => { setEditFormData({...editFormData, vehicleNumber: e.target.value}); if(formError) setFormError(''); }} className="w-full px-3 py-2 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-amber-500" />
                 </div>
               )}
 
-              <div className="pt-4 border-t border-gray-100 flex justify-end gap-2">
-                <button 
-                  type="button" 
-                  onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 border border-gray-200 text-gray-600 font-bold rounded-lg hover:bg-gray-50"
-                >
-                  Cancel
-                </button>
-                <button 
-                  type="submit" 
-                  disabled={submitting}
-                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg shadow-sm disabled:opacity-50"
-                >
-                  {submitting ? 'Creating Account...' : 'Confirm & Register'}
-                </button>
+              <div className="pt-2 flex justify-end gap-2 border-t">
+                <button type="button" onClick={() => setShowEditModal(false)} className="px-4 py-2 border rounded-lg text-slate-700 font-bold hover:bg-gray-50 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={submitting} className="px-5 py-2 bg-sky-600 text-white font-bold rounded-lg hover:bg-sky-700 disabled:opacity-50 cursor-pointer">{submitting ? 'Saving...' : 'Save Changes'}</button>
               </div>
             </form>
           </div>

@@ -1,86 +1,250 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { 
+  RefreshCw, 
+  AlertTriangle, 
+  Check, 
+  Layers, 
+  Clock, 
+  Truck, 
+  CheckCircle2, 
+  XCircle, 
+  ArrowLeft, 
+  ArrowRight,
+  Eye,
+  X,
+  ArrowUpDown
+} from 'lucide-react';
 import api from '../../services/api';
 import StatusBadge from '../../components/StatusBadge';
 
-// Sub-component optimized with Memoization to eliminate table grid row rendering overhead
 const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChange, onAssign, isSubmitting }) => {
+  const [showDetailModal, setShowDetailModal] = useState(false);
+
   return (
-    <tr className="hover:bg-gray-50/50 transition-colors">
-      <td className="px-6 py-4 font-mono font-bold text-amber-600">
-        #{parcel.trackingNumber}
-      </td>
-      <td className="px-6 py-4">
-        <div className="font-semibold text-gray-900">{parcel.title}</div>
-        <div className="text-xs text-gray-400">Receiver: {parcel.receiverName}</div>
-      </td>
-      <td className="px-6 py-4 max-w-xs">
-        <div className="text-xs font-medium text-slate-500 truncate" title={parcel.pickupAddress}>
-          🟢 From: {parcel.pickupAddress}
+    <>
+      <tr className="hover:bg-gray-50/50 transition-colors">
+        <td className="px-6 py-4 font-mono font-bold text-amber-600">
+          #{parcel.trackingNumber || parcel.id}
+        </td>
+        <td className="px-6 py-4">
+          <div className="font-extrabold text-gray-900 text-sm">{parcel.title}</div>
+          <div className="text-xs text-slate-500 font-medium mt-0.5">
+            Receiver: {parcel.receiverName || 'N/A'}
+          </div>
+        </td>
+        <td className="px-6 py-4">
+          <StatusBadge status={parcel.status} />
+        </td>
+        <td className="px-6 py-4">
+          {parcel.status === 'PENDING' ? (
+            <select
+              value={selectedDriverId || ''}
+              onChange={(e) => onDriverChange(parcel.id, e.target.value)}
+              disabled={isSubmitting}
+              className="w-full text-xs bg-gray-50 border border-gray-300 rounded-md p-2 focus:ring-1 focus:ring-amber-500 focus:border-amber-500 font-bold cursor-pointer"
+            >
+              <option value="">-- Choose Driver --</option>
+              {drivers.map(driver => (
+                <option key={driver.id} value={driver.id}>
+                  {driver.user?.fullName || driver.driverName || 'Fleet Agent'} ({driver.vehicleNumber || 'No Plate'})
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="text-xs font-bold text-slate-700 bg-slate-100 p-2 rounded-md flex items-center gap-1">
+              <Truck size={14} className="text-amber-600 shrink-0" />
+              <span className="truncate">
+                {parcel.driver?.user?.fullName || parcel.driverName || parcel.assignedDriverName || 'Assigned'}
+              </span>
+            </div>
+          )}
+        </td>
+        {/* Detail Button */}
+        <td className="px-6 py-4 text-center">
+          <button
+            onClick={() => setShowDetailModal(true)}
+            className="px-3 py-1.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-xs rounded-md transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+          >
+            <Eye size={13} /> Detail
+          </button>
+        </td>
+        <td className="px-6 py-4 text-right">
+          <button
+            onClick={() => onAssign(parcel.id)}
+            disabled={isSubmitting || !selectedDriverId || parcel.status !== 'PENDING'}
+            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-500 font-bold text-xs rounded-md shadow-sm transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1.5"
+          >
+            {isSubmitting ? 'Deploying...' : 'Assign'}
+          </button>
+        </td>
+      </tr>
+
+      {/* 📦 PARCEL DETAILS MODAL (WITH SENDER & RECEIVER INFO) */}
+      {showDetailModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-xs transition-all">
+          <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden text-left relative p-6 space-y-4 animate-in fade-in zoom-in duration-200 max-h-[90vh] overflow-y-auto">
+            
+            {/* Top Tracking & Close Button */}
+            <div className="flex justify-between items-start">
+              <div>
+                <span className="font-mono font-bold text-xs text-slate-400 tracking-wider">
+                  #{parcel.trackingNumber || parcel.id}
+                </span>
+                <h3 className="text-lg font-black text-gray-900 mt-0.5">Parcel Details</h3>
+              </div>
+              <button 
+                onClick={() => setShowDetailModal(false)}
+                className="w-7 h-7 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-500 flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {/* Parcel Title */}
+            <div className="space-y-1">
+              <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block">Parcel Title</span>
+              <div className="text-sm font-extrabold text-gray-900">{parcel.title || 'N/A'}</div>
+            </div>
+
+            {/* 🛑 CANCEL REASON BOX (Visible when cancelled and reason exists) */}
+            {parcel.status === 'CANCELLED' && parcel.reason && (
+              <div className="bg-rose-50/70 p-3.5 rounded-xl border border-rose-200 space-y-1.5">
+                <span className="text-[10px] font-black text-rose-700 uppercase tracking-widest block flex items-center gap-1">
+                  <XCircle size={13} className="text-rose-600" /> Cancellation Reason
+                </span>
+                <p className="text-xs font-semibold text-rose-900 leading-relaxed bg-white/60 p-2.5 rounded-lg border border-rose-100">
+                  {parcel.reason}
+                </p>
+              </div>
+            )}
+
+            {/* 👤 SENDER INFORMATION BOX */}
+            <div className="bg-amber-50/40 p-3.5 rounded-xl border border-amber-100/80 space-y-3">
+              <span className="text-[10px] font-black text-amber-700 uppercase tracking-widest block">Sender Information</span>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Sender Name</span>
+                  <div className="text-xs font-bold text-gray-900">{parcel.senderName || parcel.sender?.fullName || 'N/A'}</div>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Sender Phone</span>
+                  <div className="text-xs font-bold text-gray-900">{parcel.senderPhone || parcel.sender?.phone || 'N/A'}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* 👤 RECEIVER INFORMATION BOX */}
+            <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-100 space-y-3">
+              <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest block">Receiver Information</span>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Receiver Name</span>
+                  <div className="text-xs font-bold text-gray-900">{parcel.receiverName || 'N/A'}</div>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">Receiver Phone</span>
+                  <div className="text-xs font-bold text-gray-900">{parcel.receiverPhone || parcel.phone || 'N/A'}</div>
+                </div>
+              </div>
+            </div>
+
+            {/* Addresses */}
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block">Pickup Address (From)</span>
+                <div className="text-xs font-medium text-slate-700 leading-relaxed bg-slate-50/60 p-2.5 rounded-lg border border-gray-100">{parcel.pickupAddress || 'N/A'}</div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block">Drop-off Address (To)</span>
+                <div className="text-xs font-medium text-slate-700 leading-relaxed bg-slate-50/60 p-2.5 rounded-lg border border-gray-100">{parcel.deliveryAddress || 'N/A'}</div>
+              </div>
+            </div>
+
+            {/* Order Date & Delivery Zone */}
+            <div className="grid grid-cols-2 gap-4 pt-1 border-t border-gray-100">
+              <div className="space-y-1">
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block">Order Date</span>
+                <div className="text-xs font-bold text-gray-800">
+                  {parcel.createdAt ? new Date(parcel.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A'}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block">Delivery Zone</span>
+                <div className="text-xs font-extrabold text-emerald-600 capitalize">
+                  {parcel.deliveryType || parcel.zone || 'Inner-City'}
+                </div>
+              </div>
+            </div>
+
+            {/* Delivery Fee & Assigned Driver Box */}
+            <div className="grid grid-cols-2 gap-4 bg-gray-50 p-3 rounded-xl border border-gray-100">
+              <div>
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block mb-0.5">Delivery Fee</span>
+                <div className="text-xs font-black text-emerald-700">
+                  {parcel.deliveryFee ? parcel.deliveryFee.toLocaleString() : (parcel.fee || parcel.price || '0')} Ks
+                </div>
+              </div>
+              <div>
+                <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block mb-0.5">Assigned Driver</span>
+                <div className="text-xs font-bold text-slate-800 truncate">
+                  {parcel.driver?.user?.fullName || parcel.driverName || parcel.assignedDriverName || 'Not Assigned'}
+                </div>
+              </div>
+            </div>
+
+            {/* Close Details Button */}
+            <div className="pt-2">
+              <button
+                onClick={() => setShowDetailModal(false)}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer shadow-sm"
+              >
+                Close Details
+              </button>
+            </div>
+
+          </div>
         </div>
-        <div className="text-xs font-medium text-slate-700 truncate mt-1" title={parcel.deliveryAddress}>
-          📍 To: {parcel.deliveryAddress}
-        </div>
-      </td>
-      <td className="px-6 py-4">
-        <StatusBadge status={parcel.status} />
-      </td>
-      <td className="px-6 py-4">
-        <select
-          value={selectedDriverId || ''}
-          onChange={(e) => onDriverChange(parcel.id, e.target.value)}
-          disabled={isSubmitting}
-          className="w-full text-xs bg-gray-50 border border-gray-300 rounded-md p-2 focus:ring-1 focus:ring-amber-500 focus:border-amber-500 font-medium cursor-pointer"
-        >
-          <option value="">-- Choose Courier Pilot --</option>
-          {drivers.map(driver => (
-            <option key={driver.id} value={driver.id}>
-              {driver.user?.fullName || 'Fleet Agent'} ({driver.vehicleNumber || 'No Plate'}) - {driver.vehicleType}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td className="px-6 py-4 text-right">
-        <button
-          onClick={() => onAssign(parcel.id)}
-          disabled={isSubmitting || !selectedDriverId}
-          className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-500 font-bold text-xs rounded-md shadow-sm transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          {isSubmitting ? 'Deploying...' : '⚡ Dispatch'}
-        </button>
-      </td>
-    </tr>
+      )}
+    </>
   );
 });
 
 const OrderAssignment = () => {
-  const [pendingParcels, setPendingParcels] = useState([]);
+  const [allParcels, setAllParcels] = useState([]); 
   const [drivers, setDrivers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
   
+  const [toast, setToast] = useState({ show: false, title: '', message: '', type: 'success' });
+  const [activeFilter, setActiveFilter] = useState('ALL'); 
+  const [zoneFilter, setZoneFilter] = useState('ALL'); 
+  const [sortOrder, setSortOrder] = useState('desc'); // 'desc' = Newest first, 'asc' = Oldest first
   const [selectedDrivers, setSelectedDrivers] = useState({});
   const [submittingId, setSubmittingId] = useState(null);
 
-  // 1. Fetch All Unassigned PENDING Parcels & Active Fleet Drivers
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10; 
+
   const fetchData = async () => {
     try {
       setIsLoading(true);
-      setError('');
-      
-      // Fixed: Backend Route များကို /api ဖြင့် စနစ်တကျ ပြောင်းလဲပြင်ဆင်ခြင်း
-      // Fixed: အွန်လိုင်းတက်နေသော DriverProfile စာရင်းကို တိုက်ရိုက်ရယူခြင်း
-      const [parcelsRes, driversRes] = await Promise.all([
-        api.get('/api/parcels'), 
-        api.get('/api/drivers/available')    
-      ]);
+      const endpoint = zoneFilter === 'ALL' 
+        ? '/parcels/admin/all' 
+        : `/parcels/admin/zone?deliveryType=${zoneFilter}`;
 
-      const unassigned = (parcelsRes.data || []).filter(p => p.status === 'PENDING');
-      
-      setPendingParcels(unassigned);
+      const [parcelsRes, driversRes] = await Promise.all([
+        api.get(endpoint), 
+        api.get('/drivers/available')    
+      ]);
+      setAllParcels(parcelsRes.data || []);
       setDrivers(driversRes.data || []);
+      setSelectedDrivers({}); 
     } catch (err) {
-      setError('Failed to fetch required database structures for dispatching.');
+      setToast({
+        show: true,
+        title: 'Failed to load data',
+        message: 'Could not fetch parcel and driver lists from the server.',
+        type: 'error'
+      });
     } finally {
       setIsLoading(false);
     }
@@ -88,106 +252,238 @@ const OrderAssignment = () => {
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [zoneFilter]);
 
-  // 2. Map local state selection change using useCallback for reference caching
-  const handleDriverSelectChange = useCallback((parcelId, driverId) => {
-    setSelectedDrivers(prev => ({
-      ...prev,
-      [parcelId]: driverId
-    }));
-  }, []);
-  
-  // 3. Dispatch Core Engine (Fixed to match Backend Endpoint Specification)
-  const handleAssignDriver = async (parcelId) => {
-    const driverProfileId = selectedDrivers[parcelId];
-    if (!driverProfileId) {
-      alert('Please select a valid courier pilot before triggering dispatch.');
-      return;
+  const fetchParcelsByZoneType = (type) => {
+    setZoneFilter(type);
+    setCurrentPage(1);
+    setSelectedDrivers({});
+  };
+
+  const counts = useMemo(() => {
+    return {
+      total: allParcels.length,
+      pending: allParcels.filter(p => p.status === 'PENDING').length,
+      transit: allParcels.filter(p => p.status === 'IN_TRANSIT' || p.status === 'PICKED_UP').length,
+      delivered: allParcels.filter(p => p.status === 'DELIVERED').length,
+      cancelled: allParcels.filter(p => p.status === 'CANCELLED').length
+    };
+  }, [allParcels]);
+
+  // Filter and Sort Parcels
+  const filteredParcels = useMemo(() => {
+    let result = [...allParcels];
+
+    // Status Filter
+    if (activeFilter === 'PENDING') {
+      result = result.filter(p => p.status === 'PENDING');
+    } else if (activeFilter === 'TRANSIT') {
+      result = result.filter(p => p.status === 'IN_TRANSIT' || p.status === 'PICKED_UP');
+    } else if (activeFilter === 'DELIVERED') {
+      result = result.filter(p => p.status === 'DELIVERED');
+    } else if (activeFilter === 'CANCELLED') {
+      result = result.filter(p => p.status === 'CANCELLED');
     }
 
-    const targetParcel = pendingParcels.find(p => p.id === parcelId);
-    const trackingNum = targetParcel ? targetParcel.trackingNumber : parcelId;
-    const previousParcelsBackup = [...pendingParcels];
+    // Sorting by Date (createdAt or id)
+    result.sort((a, b) => {
+      const dateA = new Date(a.createdAt || a.id || 0).getTime();
+      const dateB = new Date(b.createdAt || b.id || 0).getTime();
+      
+      if (sortOrder === 'desc') {
+        return dateB - dateA; // Newest first
+      } else {
+        return dateA - dateB; // Oldest first
+      }
+    });
+
+    return result;
+  }, [allParcels, activeFilter, sortOrder]);
+
+  const totalPages = Math.ceil(filteredParcels.length / itemsPerPage);
+  const indexOfLastItem = currentPage * itemsPerPage;
+  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+  
+  const currentParcels = useMemo(() => {
+    return filteredParcels.slice(indexOfFirstItem, indexOfLastItem);
+  }, [filteredParcels, indexOfFirstItem, indexOfLastItem]);
+
+  const handleFilterChange = (filterType) => {
+    setActiveFilter(filterType);
+    setCurrentPage(1); 
+    setSelectedDrivers({}); 
+  };
+
+  const toggleSortOrder = () => {
+    setSortOrder(prev => (prev === 'desc' ? 'asc' : 'desc'));
+    setCurrentPage(1);
+  };
+
+  const handlePageChange = (pageNumber) => {
+    setCurrentPage(pageNumber);
+    setSelectedDrivers({}); 
+  };
+
+  const handleDriverSelectChange = useCallback((parcelId, driverId) => {
+    setSelectedDrivers(prev => ({ ...prev, [parcelId]: driverId }));
+  }, []);
+  
+  const handleAssignDriver = async (parcelId) => {
+    const driverProfileId = selectedDrivers[parcelId];
+    if (!driverProfileId) return;
 
     try {
       setSubmittingId(parcelId);
-      setError('');
-      setSuccessMessage('');
+      await api.put(`/parcels/${parcelId}/assign/${driverProfileId}`, {});
 
-      // Optimistic UI Update (မျက်စိရှေ့တွင် ချက်ချင်း ပျောက်သွားစေရန်)
-      setPendingParcels(prev => prev.filter(p => p.id !== parcelId));
-
-      // Fixed: Backend Specification အတိုင်း PUT /api/parcels/{parcelId}/assign/{driverProfileId} သို့ ပြောင်းလဲခြင်း
-      await api.put(`/api/parcels/${parcelId}/assign/${driverProfileId}`);
-
-      setSuccessMessage(`Parcel #${trackingNum} successfully delegated to courier dispatch.`);
-      
-      setTimeout(() => setSuccessMessage(''), 4000);
-      
-      setSelectedDrivers(prev => {
-        const updated = { ...prev };
-        delete updated[parcelId];
-        return updated;
+      setToast({
+        show: true,
+        title: 'Assignment Successful',
+        message: 'The driver has been successfully assigned to this parcel.',
+        type: 'success'
       });
-
+      
+      fetchData(); 
+      setTimeout(() => setToast(prev => ({ ...prev, show: false })), 3000);
     } catch (err) {
-      // ကျရှုံးပါက မူလဒေတာကို Rollback ပြန်လုပ်ပေးခြင်း
-      setPendingParcels(previousParcelsBackup);
-      setError(err.response?.data?.message || 'Assignment transaction failed. Rollback initialized.');
+      setToast({
+        show: true,
+        title: 'Assignment Failed',
+        message: err.response?.data?.message || 'Something went wrong while assigning the driver.',
+        type: 'error'
+      });
     } finally {
       setSubmittingId(null);
     }
   };
 
   return (
-    <div className="space-y-6 font-sans text-left max-w-7xl mx-auto p-4">
-      {/* Upper Information Board */}
-      <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
-        <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Order Dispatch Control</h1>
-        <p className="text-sm text-gray-500 mt-0.5">စနစ်ထဲသို့ အသစ်ဝင်ရောက်လာသော ပါဆယ်လ်များကို လမ်းကြောင်းပေါ်ရှိ ယာဉ်မောင်းများနှင့် စင့်ခ်လုပ်ပေးခြင်း</p>
+    <div className="space-y-6 font-sans text-left max-w-7xl mx-auto w-full relative">
+      
+      {toast.show && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm transition-all">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-gray-100 text-center space-y-4">
+            <div className={`w-14 h-14 rounded-full flex items-center justify-center mx-auto shadow-inner
+              ${toast.type === 'success' ? 'bg-emerald-50 text-emerald-500' : 'bg-rose-50 text-rose-500'}`}
+            >
+              {toast.type === 'success' ? <Check size={28} /> : <AlertTriangle size={28} />}
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-gray-950 font-black text-base">{toast.title}</h3>
+              <p className="text-slate-600 text-xs leading-relaxed px-1">{toast.message}</p>
+            </div>
+            <button
+              onClick={() => setToast({ ...toast, show: false })}
+              className="w-full py-2.5 bg-slate-950 hover:bg-slate-900 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer focus:outline-none"
+            >
+              Okay
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm flex justify-between items-center">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Orders Control</h1>
+          <p className="text-sm text-slate-600 mt-0.5 font-medium">Assign drivers and filter packages by delivery status.</p>
+        </div>
+        <button onClick={fetchData} className="px-3 py-1.5 text-xs font-bold bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5">
+          <RefreshCw size={14} /> Refresh
+        </button>
+      </div>
+	  
+	   <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold text-gray-500 uppercase tracking-wider ml-2">Delivery Zone:</span>
+          <button 
+            onClick={() => fetchParcelsByZoneType('ALL')}
+            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${zoneFilter === 'ALL' ? 'bg-amber-500 text-white shadow-sm' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+          >
+            All Zones
+          </button>
+          <button 
+            onClick={() => fetchParcelsByZoneType('intra-city')}
+            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${zoneFilter === 'intra-city' ? 'bg-amber-500 text-white shadow-sm' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+          >
+            🏙️ Inner City
+          </button>
+          <button 
+            onClick={() => fetchParcelsByZoneType('inter-city')}
+            className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${zoneFilter === 'inter-city' ? 'bg-amber-500 text-white shadow-sm' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'}`}
+          >
+            🛣️ Outer City
+          </button>
+        </div>
+
+        {/* 🔄 SORTING TOGGLE BUTTON */}
+        <button
+          onClick={toggleSortOrder}
+          className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs ml-auto"
+        >
+          <ArrowUpDown size={14} />
+          {sortOrder === 'desc' ? 'Sort: Newest' : 'Sort: Oldest)'}
+        </button>
+      </div>
+      
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div onClick={() => handleFilterChange('ALL')} className={`p-5 rounded-xl border transition-all cursor-pointer shadow-sm relative ${activeFilter === 'ALL' ? 'bg-amber-50/50 border-amber-500 ring-2 ring-amber-500/20' : 'bg-white border-gray-200 hover:border-gray-300'}`}>
+          <div className="flex items-center gap-2 text-xs font-black text-slate-500 uppercase tracking-wider"><Layers size={14} /> Total Parcels</div>
+          <div className="text-3xl font-black text-gray-900 mt-2">{counts.total}</div>
+        </div>
+        <div onClick={() => handleFilterChange('PENDING')} className={`p-5 rounded-xl border border-l-4 transition-all cursor-pointer shadow-sm relative ${activeFilter === 'PENDING' ? 'bg-amber-50/50 border-amber-500 ring-2 ring-amber-500/20' : 'bg-white border-gray-200 border-l-amber-500 hover:border-gray-300'}`}>
+          <div className="flex items-center gap-2 text-xs font-black text-amber-600 uppercase tracking-wider"><Clock size={14} /> Pending</div>
+          <div className="text-3xl font-black text-slate-900 mt-2">{counts.pending}</div>
+        </div>
+        <div onClick={() => handleFilterChange('TRANSIT')} className={`p-5 rounded-xl border border-l-4 transition-all cursor-pointer shadow-sm relative ${activeFilter === 'TRANSIT' ? 'bg-blue-50/30 border-blue-500 ring-2 ring-blue-500/20' : 'bg-white border-gray-200 border-l-blue-500 hover:border-gray-300'}`}>
+          <div className="flex items-center gap-2 text-xs font-black text-blue-600 uppercase tracking-wider"><Truck size={14} /> In Transit</div>
+          <div className="text-3xl font-black text-slate-900 mt-2">{counts.transit}</div>
+        </div>
+        <div onClick={() => handleFilterChange('DELIVERED')} className={`p-5 rounded-xl border border-l-4 transition-all cursor-pointer shadow-sm relative ${activeFilter === 'DELIVERED' ? 'bg-emerald-50/30 border-emerald-500 ring-2 ring-emerald-500/20' : 'bg-white border-gray-200 border-l-emerald-500 hover:border-gray-300'}`}>
+          <div className="flex items-center gap-2 text-xs font-black text-emerald-600 uppercase tracking-wider"><CheckCircle2 size={14} /> Delivered</div>
+          <div className="text-3xl font-black text-slate-900 mt-2">{counts.delivered}</div>
+        </div>
+        <div onClick={() => handleFilterChange('CANCELLED')} className={`p-5 rounded-xl border border-l-4 transition-all cursor-pointer shadow-sm relative ${activeFilter === 'CANCELLED' ? 'bg-rose-50/40 border-rose-500 ring-2 ring-rose-500/20' : 'bg-white border-gray-200 border-l-rose-500 hover:border-gray-300'}`}>
+          <div className="flex items-center gap-2 text-xs font-black text-rose-600 uppercase tracking-wider"><XCircle size={14} /> Cancelled</div>
+          <div className="text-3xl font-black text-rose-600 mt-2">{counts.cancelled}</div>
+        </div>
       </div>
 
-      {/* Alert Notifications */}
-      {successMessage && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold rounded-xl animate-fade-in">
-          ✅ {successMessage}
-        </div>
-      )}
-      {error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold rounded-xl">
-          ❌ {error}
-        </div>
-      )}
-
-      {/* Main Table Grid */}
       {isLoading ? (
         <div className="p-12 flex justify-center items-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-amber-500 border-t-transparent"></div>
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+          <div className="bg-gray-50/60 px-6 py-3 border-b border-gray-100 flex justify-between items-center">
+            <span className="text-xs font-extrabold text-slate-500 uppercase tracking-wider">
+              {activeFilter === 'ALL' ? 'All Parcels' : activeFilter} List ({filteredParcels.length})
+            </span>
+            <span className="text-[11px] font-bold text-slate-400">
+              Sorted by: {sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}
+            </span>
+          </div>
+          
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-gray-50 border-b border-gray-100 text-gray-400 text-[11px] uppercase tracking-wider font-bold">
+                <tr className="bg-gray-50/40 border-b border-gray-100 text-slate-600 text-[11px] uppercase tracking-wider font-extrabold">
                   <th className="px-6 py-4">Tracking ID</th>
                   <th className="px-6 py-4">Parcel Info</th>
-                  <th className="px-6 py-4">Route Info</th>
                   <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Assign Pilot</th>
+                  <th className="px-6 py-4">Assign / Driver</th>
+                  <th className="px-6 py-4 text-center">Detail Box</th>
                   <th className="px-6 py-4 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
-                {pendingParcels.length === 0 ? (
+                {filteredParcels.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="px-6 py-12 text-center text-gray-400 font-medium">
-                      🎉 ယာဉ်မောင်းမခွဲရသေးသော ပါဆယ်လ်အမှာစာသစ်များ လက်ရှိတွင် မရှိသေးပါ။
+                    <td colSpan="6" className="px-6 py-12 text-center text-slate-500 font-bold">
+                      No matching parcels found.
                     </td>
                   </tr>
                 ) : (
-                  pendingParcels.map(parcel => (
+                  currentParcels.map(parcel => (
                     <ParcelRow
                       key={parcel.id}
                       parcel={parcel}
@@ -202,6 +498,34 @@ const OrderAssignment = () => {
               </tbody>
             </table>
           </div>
+
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/50 px-6 py-4">
+              <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-xs text-slate-600 font-medium">
+                    Showing <span className="font-extrabold text-gray-900">{indexOfFirstItem + 1}</span> to <span className="font-extrabold text-gray-900">{Math.min(indexOfLastItem, filteredParcels.length)}</span> of <span className="font-extrabold text-gray-900">{filteredParcels.length}</span> entries
+                  </p>
+                </div>
+                <div>
+                  <nav className="inline-flex -space-x-px rounded-md shadow-xs bg-white border border-gray-200 overflow-hidden" aria-label="Pagination">
+                    <button onClick={() => handlePageChange(Math.max(currentPage - 1, 1))} disabled={currentPage === 1} className="px-3 py-2 text-slate-500 hover:bg-gray-50 font-bold border-r border-gray-200 disabled:opacity-30 cursor-pointer">
+                      <ArrowLeft size={12} />
+                    </button>
+                    {[...Array(totalPages)].map((_, index) => (
+                      <button key={index + 1} onClick={() => handlePageChange(index + 1)} className={`px-4 py-2 text-xs font-extrabold border-r border-gray-200 cursor-pointer last:border-r-0 ${currentPage === index + 1 ? 'bg-amber-500 text-slate-950 font-black' : 'text-slate-700 hover:bg-gray-50'}`}>
+                        {index + 1}
+                      </button>
+                    ))}
+                    <button onClick={() => handlePageChange(Math.min(currentPage + 1, totalPages))} disabled={currentPage === totalPages} className="px-3 py-2 text-slate-500 hover:bg-gray-50 font-bold disabled:opacity-30 cursor-pointer">
+                      <ArrowRight size={12} />
+                    </button>
+                  </nav>
+                </div>
+              </div>
+            </div>
+          )}
+
         </div>
       )}
     </div>

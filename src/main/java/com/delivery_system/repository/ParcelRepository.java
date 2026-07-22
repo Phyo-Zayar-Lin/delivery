@@ -22,6 +22,22 @@ public interface ParcelRepository extends JpaRepository<Parcel, Long> {
      * @return an Optional containing the found parcel, or empty if not found
      */
     Optional<Parcel> findByTrackingNumber(String trackingNumber);
+    
+    /**
+     * Finds all parcels that match a specific delivery type (e.g., "intra-city" / "inter-city").
+     * Useful for filtering orders by zone category.
+     */
+    List<Parcel> findByDeliveryType(String deliveryType);
+
+    /**
+     * Finds all parcels by sender and delivery type.
+     */
+    List<Parcel> findBySenderAndDeliveryType(User sender, String deliveryType);
+
+    /**
+     * Finds all parcels by driver and delivery type.
+     */
+    List<Parcel> findByDriverAndDeliveryType(User driver, String deliveryType);
 
     /**
      * Retrieves all parcels created by a specific sender (Customer).
@@ -76,4 +92,6 @@ public interface ParcelRepository extends JpaRepository<Parcel, Long> {
      */
     @Query("SELECT p FROM Parcel p WHERE p.driver.id = :driverId AND p.status NOT IN (com.delivery_system.model.ParcelStatus.DELIVERED, com.delivery_system.model.ParcelStatus.CANCELLED)")
     List<Parcel> findActiveParcelsByDriverId(@Param("driverId") Long driverId);
+    
+ 
 }

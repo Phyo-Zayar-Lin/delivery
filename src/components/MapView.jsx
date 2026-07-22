@@ -1,11 +1,11 @@
+/* src/components/MapView.jsx */
 import React, { useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
-// Leaflet ရဲ့ Default Marker Icon ပျောက်ဆုံးတတ်သည့် ပြဿနာကို Senior Level အနေဖြင့် ကြိုတင်ဖြေရှင်းခြင်း
-// အပြာရောင် Marker ပုံရိပ်ကို CDN မှ တိုက်ရိုက်ဆွဲယူပြီး Custom Icon ဆောက်သည်
-const driverIcon = new L.Icon({
+// Leaflet ၏ Default Marker Icon ပျောက်ဆုံးတတ်သည့် ပြဿနာအား ကြိုတင်ဖြေရှင်းခြင်း
+const customIcon = new L.Icon({
   iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
   iconSize: [25, 41],
@@ -14,64 +14,106 @@ const driverIcon = new L.Icon({
   shadowSize: [41, 41]
 });
 
-// Helper Component: GPS တည်နေရာအသစ် ပြောင်းလဲသွားတိုင်း မြေပုံကို ၎င်းဗဟိုချက်ဆီသို့ ချောမွေ့စွာ ရွှေ့ပေးရန် (PanTo)
-const RecenterMap = ({ lat, lng }) => {
+// 🌍 Helper Component: ကိုဩဒိနိတ်များပြောင်းလဲခြင်းနှင့် မြေပုံBlankဖြစ်ခြင်းကို ဖြေရှင်းပေးမည့်စနစ်
+const UpdateMapViewport = ({ pickupPos, deliveryPos }) => {
   const map = useMap();
+
   useEffect(() => {
-    if (lat && lng) {
-      map.setView([lat, lng], map.getZoom(), { animate: true });
+    // 🛠️ FIX: မြေပုံ ကနဦးပွင့်ချိန်တွင် Blank (Grey Screen) ဖြစ်နေတတ်သည့်ပြဿနာအား အတင်း Force-trigger လုပ်၍ ဖြေရှင်းခြင်း
+    setTimeout(() => {
+      map.invalidateSize({ animate: true });
+    }, 200);
+  }, [map]);
+
+  useEffect(() => {
+    // Pickup ရော Delivery ရော ရှိပါက တည်နေရာ ၂ ခုလုံး မြေပုံထဲ ကွက်တိဝင်အောင် Bounds ချဲ့မည်
+    if (pickupPos && deliveryPos) {
+      const bounds = L.latLngBounds([pickupPos, deliveryPos]);
+      map.fitBounds(bounds, { padding: [50, 50], animate: true, duration: 1.5 });
+    } 
+    // Pickup တစ်ခုတည်း ရှိပါက ထိုနေရာသို့ FlyTo လုပ်မည်
+    else if (pickupPos) {
+      map.flyTo(pickupPos, map.getZoom(), { animate: true, duration: 1.5 });
     }
-  }, [lat, lng, map]);
+  }, [pickupPos, deliveryPos, map]);
+
   return null;
 };
 
 export const MapView = ({ 
-  trackingData, // Backend TrackingLog JSON API မှ ရရှိမည့် Object
-  height = '400px',
-  zoom = 14 
+  trackingData, // CreateOrder သို့မဟုတ် TrackingLog ထံမှ စီးဆင်းလာမည့် လက်ရှိ ဒေတာ Context
+  height = '480px',
+  zoom = 13 
 }) => {
   
-  // Safe Fallback: အကယ်၍ GPS Data မကျလာသေးပါက ရန်ကုန်မြို့လယ် (Yangon Downtown) ကို Default ပြထားမည်
+  // Safe Fallback: အကယ်၍ ကိုဩဒိနိတ် မရှိသေးပါက ရန်ကုန်မြို့လယ်အား Default ပြထားမည်
   const defaultCenter = [16.7724, 96.1581]; 
-  
-  const hasCoordinates = trackingData?.latitude && trackingData?.longitude;
-  const position = hasCoordinates 
-    ? [trackingData.latitude, trackingData.longitude] 
-    : defaultCenter;
+
+  // ၁။ Pickup (အစပြုမည့် တည်နေရာ) စစ်ဆေးခြင်း
+  const hasPickup = trackingData?.latitude && trackingData?.longitude;
+  const pickupPosition = hasPickup ? [trackingData.latitude, trackingData.longitude] : null;
+
+  // ၂။ Delivery (ပို့ဆောင်မည့် တည်နေရာ) စစ်ဆေးခြင်း
+  const hasDelivery = trackingData?.parcel?.destinationLatitude && trackingData?.parcel?.destinationLongitude;
+  const deliveryPosition = hasDelivery ? [trackingData.parcel.destinationLatitude, trackingData.parcel.destinationLongitude] : null;
+
+  // မြေပုံ၏ ကနဦး ဗဟိုချက် သတ်မှတ်ခြင်း
+  const initialCenter = pickupPosition || deliveryPosition || defaultCenter;
 
   return (
-    <div className="w-full relative rounded-xl overflow-hidden shadow-sm border border-slate-200" style={{ height }}>
+    <div className="w-full relative rounded-xl overflow-hidden shadow-sm border border-slate-200" style={{ height, minHeight: '400px' }}>
       <MapContainer 
-        center={position} 
+        center={initialCenter} 
         zoom={zoom} 
         style={{ height: '100%', width: '100%' }}
         scrollWheelZoom={true}
       >
-        {/* OpenStreetMap ရဲ့ အခမဲ့ မြေပုံ Tile ကို အသုံးပြုခြင်း */}
+        {/* OpenStreetMap ၏ Tiles BaseMap အား အသုံးပြုခြင်း */}
         <TileLayer
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         
-        {/* Driver ၏ တည်နေရာမှန်ကန်မှသာ Marker ကို ပြသမည် */}
-        {hasCoordinates && (
-          <Marker position={position} icon={driverIcon}>
+        {/* 📍 MARKER 1: PICKUP LOCATION */}
+        {hasPickup && (
+          <Marker position={pickupPosition} icon={customIcon}>
             <Popup className="font-sans">
-              <div className="p-1">
-                <h4 className="font-semibold text-slate-900 text-sm mb-1">Driver Location</h4>
-                <p className="text-xs text-slate-600 mb-2">
-                  {trackingData.statusDescription || "Driver is active"}
+              <div className="p-1 text-left">
+                <span className="inline-block px-2 py-0.5 mb-1 text-[10px] font-bold text-blue-700 bg-blue-50 rounded-full">
+                  PICKUP POINT
+                </span>
+                <p className="text-xs text-slate-600 font-medium mt-1">
+                  {trackingData.statusDescription || "Parcel Dispatch Target"}
                 </p>
-                <div className="text-[10px] text-slate-400 border-t pt-1">
-                  Lat: {trackingData.latitude.toFixed(5)}, Lng: {trackingData.longitude.toFixed(5)}
+                <div className="text-[10px] text-slate-400 border-t pt-1 mt-1.5">
+                  Lat: {Number(trackingData.latitude).toFixed(5)}, Lng: {Number(trackingData.longitude).toFixed(5)}
                 </div>
               </div>
             </Popup>
           </Marker>
         )}
 
-        {/* Dynamic Map Recenter Effect */}
-        {hasCoordinates && <RecenterMap lat={trackingData.latitude} lng={trackingData.longitude} />}
+        {/* 📍 MARKER 2: DELIVERY LOCATION */}
+        {hasDelivery && (
+          <Marker position={deliveryPosition} icon={customIcon}>
+            <Popup className="font-sans">
+              <div className="p-1 text-left">
+                <span className="inline-block px-2 py-0.5 mb-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 rounded-full">
+                  DELIVERY DROP-OFF
+                </span>
+                <p className="text-xs text-slate-600 font-medium mt-1">
+                  {trackingData.parcel.deliveryAddress || "Recipient Destination"}
+                </p>
+                <div className="text-[10px] text-slate-400 border-t pt-1 mt-1.5">
+                  Lat: {Number(trackingData.parcel.destinationLatitude).toFixed(5)}, Lng: {Number(trackingData.parcel.destinationLongitude).toFixed(5)}
+                </div>
+              </div>
+            </Popup>
+          </Marker>
+        )}
+
+        {/* ✨ Reactive Viewport Sync နှင့် Blank Screen ကာကွယ်ရေး Logic */}
+        <UpdateMapViewport pickupPos={pickupPosition} deliveryPos={deliveryPosition} />
       </MapContainer>
     </div>
   );

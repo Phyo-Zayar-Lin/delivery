@@ -20,20 +20,18 @@ import java.util.List;
 @CrossOrigin
 public class ParcelController {
 
-    private final ParcelService parcelService;
-
+    private final ParcelService parcelService;	
+    
+    //from test (13.7)
+    @GetMapping("/public/track/{trackingNumber}")
+    public ResponseEntity<ParcelResponse> getParcelByTrackingNumber(@PathVariable String trackingNumber) {
+        ParcelResponse response = parcelService.getParcelByTrackingNumber(trackingNumber);
+        return ResponseEntity.ok(response);
+    }
     /**
      * Endpoint: Endpoint for customers to register/create a new parcel delivery order request.
      * Accessible only by users with 'CUSTOMER' role.
      */
-//    @PostMapping
-//    // ❌ PreAuthorize("hasRole('CUSTOMER')")  <-- ၎င်းကို ဖြုတ်ပါ
-//    @PreAuthorize("hasAuthority('CUSTOMER')") // ✅ ✨ ၎င်းကို အစားထိုးထည့်သွင်းပါ!
-//    public ResponseEntity<ParcelResponse> createParcel(@Valid @RequestBody ParcelRequest request, Principal principal) {
-//        String customerUsername = principal.getName();
-//        ParcelResponse createdParcel = parcelService.createParcel(request, customerUsername);
-//        return new ResponseEntity<>(createdParcel, HttpStatus.CREATED);
-//    }
     @PostMapping
     @PreAuthorize("hasRole('CUSTOMER')")
     public ResponseEntity<ParcelResponse> createParcel(@Valid @RequestBody ParcelRequest request, Principal principal) {
@@ -62,9 +60,10 @@ public class ParcelController {
     public ResponseEntity<ParcelResponse> updateParcelStatus(
             @PathVariable Long parcelId,
             @RequestParam ParcelStatus status,
+            @RequestParam(required = false) String reason,
             Principal principal) {
         String driverUsername = principal.getName();
-        ParcelResponse updatedParcel = parcelService.updateParcelStatus(parcelId, status, driverUsername);
+        ParcelResponse updatedParcel = parcelService.updateParcelStatus(parcelId, status, driverUsername, reason);
         return ResponseEntity.ok(updatedParcel);
     }
 
@@ -96,31 +95,13 @@ public class ParcelController {
      * ✨ Fix: လမ်းကြောင်းအား /api/parcels/admin/all သို့ ပြောင်းလဲ၍ အငြင်းပွားမှု ကာကွယ်ခြင်း
      */
     @GetMapping("/admin/all")
-    @PreAuthorize("hasRole('ADMIN')")
+    //@PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAuthority('ADMIN') or hasRole('ADMIN') or hasAuthority('ROLE_ADMIN')")
     public ResponseEntity<List<ParcelResponse>> getAllParcels(){ 
         List<ParcelResponse> parcels = parcelService.getAllParcels();
         return ResponseEntity.ok(parcels);
     }
     
-    /**
-     * Endpoint: Retrieve the complete parcel order history created by the logged-in customer.
-     * Accessible only by users with 'CUSTOMER' role.
-     */
-//	/*
-//	 * @GetMapping("/customer/me")
-//	 * 
-//	 * @PreAuthorize("hasRole('CUSTOMER')") public
-//	 * ResponseEntity<List<ParcelResponse>> getMyParcelsAsCustomer(Principal
-//	 * principal) { String customerUsername = principal.getName();
-//	 * List<ParcelResponse> parcels =
-//	 * parcelService.getParcelsByCustomer(customerUsername); return
-//	 * ResponseEntity.ok(parcels); }
-//	 */
-
-    /**
-     * Endpoint: Retrieve all active and past parcel delivery manifests assigned to the logged-in driver.
-     * Accessible only by users with 'DRIVER' role.
-     */
     @GetMapping("/driver/me")
     @PreAuthorize("hasRole('DRIVER')")
     public ResponseEntity<List<ParcelResponse>> getMyParcelsAsDriver(Principal principal) {
@@ -128,20 +109,28 @@ public class ParcelController {
         List<ParcelResponse> parcels = parcelService.getParcelsByDriver(driverUsername);
         return ResponseEntity.ok(parcels);
     }
+    
+    /**
+     * Endpoint: Retrieve customer parcels filtered by delivery type zone (e.g., intra-city / inter-city).
+     */
+    @GetMapping("/customer/me/zone")
+    @PreAuthorize("hasRole('CUSTOMER')")
+    public ResponseEntity<List<ParcelResponse>> getMyParcelsByZoneAsCustomer(
+            @RequestParam String deliveryType, 
+            Principal principal) {
+        String customerUsername = principal.getName();
+        List<ParcelResponse> parcels = parcelService.getParcelsByCustomerAndZone(customerUsername, deliveryType);
+        return ResponseEntity.ok(parcels);
+    }
 
     /**
-     * Endpoint: Global dashboard sweep query to pull all system parcels.
-     * Restrained strictly to 'ADMIN' roles for global fleet management overhead oversight.
+     * Endpoint: Retrieve all system parcels filtered by zone for Admin control panel.
      */
-	/*
-	 * @GetMapping
-	 * 
-	 * @PreAuthorize("hasRole('ADMIN')")
-	 */
-	/*
-	 * public ResponseEntity<List<ParcelResponse>> getAllParcels() {
-	 * List<ParcelResponse> parcels = parcelService.getAllParcels(); return
-	 * ResponseEntity.ok(parcels); }
-	 */
+    @GetMapping("/admin/zone")
+    @PreAuthorize("hasAuthority('ADMIN') or hasRole('ADMIN') or hasAuthority('ROLE_ADMIN')")
+    public ResponseEntity<List<ParcelResponse>> getParcelsByZone(@RequestParam String deliveryType) {
+        List<ParcelResponse> parcels = parcelService.getParcelsByZone(deliveryType);
+        return ResponseEntity.ok(parcels);
+    }
 }
 

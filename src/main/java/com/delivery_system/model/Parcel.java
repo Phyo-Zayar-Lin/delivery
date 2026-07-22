@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
 
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
+
 @Entity
 @Table(name = "parcels")
 @Data
@@ -24,13 +27,17 @@ public class Parcel {
 
     private String description;
 
+    // 🎯 Cancel ဖြစ်သည့်အခါ အကြောင်းပြချက် သိမ်းရန် Field အသစ်
+    private String reason; 
+
     // Relationships
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "sender_id", nullable = false)
     private User sender;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "driver_id")
+    @JoinColumn(name = "driver_id", nullable = true) // 🎯 NULL ဖြစ်ခွင့်ပေးရန်
+    @OnDelete(action = OnDeleteAction.SET_NULL)      // 🎯 User/Driver ပျက်သွားပါက Parcel ထဲတွင် NULL ပြောင်းရန်
     private User driver; // Assigned driver (User role must be DRIVER)
 
     @Enumerated(EnumType.STRING)
@@ -56,6 +63,25 @@ public class Parcel {
     private Double deliveryLatitude;
     @Column(nullable = false)
     private Double deliveryLongitude;
+
+    // =========================================================================
+    // 🆕 Database Columns for New Fields (စရိတ်နှင့် ပါဆယ်အမျိုးအစား သိမ်းရန်)
+    // =========================================================================
+    @Column(nullable = false)
+    private String weightCategory; // "light", "medium", "heavy"
+
+    @Column(nullable = false)
+    private Double deliveryFee; // ပို့ဆောင်ခ ကျသင့်ငွေ
+
+    @Column(nullable = false)
+    private Boolean isExpress; // true / false
+
+    @Column(nullable = false)
+    private String deliveryType; // "intra-city" / "inter-city"
+
+    private String targetCity; // "Local" / "Ayeyarwady" စသည်ဖြင့်
+
+    // =========================================================================
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

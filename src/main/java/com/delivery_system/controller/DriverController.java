@@ -52,6 +52,12 @@ public class DriverController {
         return ResponseEntity.ok(updatedProfile);
     }
 
+    @GetMapping
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<DriverProfile>> getAllDrivers() {
+        List<DriverProfile> allDrivers = driverService.getAllDrivers();
+        return ResponseEntity.ok(allDrivers);
+    }
     /**
      * Endpoint: Fetches the operational driver profile metrics bound to the requesting session account.
      * Accessible by authenticated DRIVER profiles.

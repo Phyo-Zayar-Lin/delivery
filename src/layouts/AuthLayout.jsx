@@ -3,10 +3,9 @@ import { Outlet, Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export const AuthLayout = () => {
-  // AuthContext ထဲမှ loading state အား ထပ်မံရယူခြင်း
   const { isAuthenticated, user, loading } = useAuth();
 
-  // Local Storage မှ authentication data အား ဖတ်ရှုစစ်ဆေးနေစဉ်အတွင်း ပြသပေးမည့် Loading Buffer
+  // Loading Buffer
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -15,7 +14,7 @@ export const AuthLayout = () => {
     );
   }
 
-  // အကယ်၍ User က Login ဝင်ပြီးသားဖြစ်ပါက သက်ဆိုင်ရာ Dashboard သို့ အလိုအလျောက် ပို့ပေးခြင်း (Role-based Guards)
+  // Role-based Guards
   if (isAuthenticated && user) {
     if (user.role === 'ADMIN') return <Navigate to="/admin" replace />;
     if (user.role === 'DRIVER') return <Navigate to="/driver" replace />;
@@ -23,22 +22,12 @@ export const AuthLayout = () => {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-6">
-      <div className="bg-white w-full max-w-[440px] rounded-xl border border-slate-200 shadow-sm p-10 flex flex-col">
+    // min-h-screen နဲ့ flex ကိုသုံးပြီး တစ်မျက်နှာတည်းမှာ အလယ်ကွက်တိ ဖြစ်အောင် ထိန်းထားသည်
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4 sm:p-6">
+      {/* max-w-[560px] သို့ တိုးမြှင့်လိုက်သဖြင့် 2-Column input များ ဘေးချင်းယှဉ်လျှင် ကွက်တိ လှပသွားမည် */}
+      <div className="bg-white w-full max-w-[560px] rounded-2xl border border-slate-200/80 shadow-xl shadow-slate-200/50 p-6 sm:p-8 flex flex-col">
         
-        {/* Brand Header Navigation Section */}
-        <div className="flex flex-col items-center mb-8 gap-2">
-          {/* Index.css တွင် သတ်မှတ်ထားသော --color-brand-default utility အား အသုံးပြုထားသည် */}
-          <div className="w-12 h-12 bg-brand-default rounded-lg flex items-center justify-center text-white font-bold text-xl shadow-sm">
-            PF
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            ParcelFlow
-          </h1>
-          <p className="text-sm text-slate-500">
-            Real-time Delivery Tracking System
-          </p>
-        </div>
+        {/* 🎯 ပြဿနာဖြစ်စေသော Logo နှင့် Smart Courier Ecosystem စာသားများကို လုံးဝ (လုံးဝ) ဖျက်ထုတ်လိုက်ပါပြီ */}
         
         {/* Form View Content Segment (Login / Register Route Views) */}
         <div className="w-full">

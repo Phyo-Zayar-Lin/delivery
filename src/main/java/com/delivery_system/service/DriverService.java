@@ -42,5 +42,8 @@ public interface DriverService {
      * @return a list of all active available DriverProfile instances
      */
     List<DriverProfile> getAvailableDrivers();
+ // DriverService.java ထဲတွင် ဖြည့်စွက်ရန်
+    List<DriverProfile> getAllDrivers();
+    
     
 }
