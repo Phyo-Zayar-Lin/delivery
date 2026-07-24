@@ -76,7 +76,7 @@ const DriverLayout = () => {
                 onClick={handleConfirmLogout}
                 className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl transition-colors shadow-md shadow-red-600/20 cursor-pointer focus:outline-none"
               >
-                Yes, Logout
+                Logout
               </button>
             </div>
           </div>

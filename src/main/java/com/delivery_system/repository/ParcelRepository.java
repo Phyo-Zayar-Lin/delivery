@@ -82,6 +82,8 @@ public interface ParcelRepository extends JpaRepository<Parcel, Long> {
      * @return a list of parcels matching the status
      */
     List<Parcel> findByStatus(ParcelStatus status);
+    
+    List<Parcel> findByDriverOrLocalDriver(User driver, User localDriver);
 
     /**
      * Custom JPQL query to find active parcels assigned to a driver.

@@ -11,13 +11,14 @@ import {
   LogOut, 
   Menu, 
   ChevronLeft, 
-  ChevronRight,
-  ShieldAlert
+  ShieldAlert,
+  Truck,
+  User // 👈 Profile အတွက် User icon ကို ထည့်သွင်းထားပါသည်
 } from 'lucide-react';
 
 const AdminLayout = () => {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
@@ -41,6 +42,22 @@ const AdminLayout = () => {
       setShowLogoutModal(false);
     }
   };
+
+  // 🔍 Driver ဘက်ကလိုမျိုး Database / Auth state ထဲက Admin အမည်ရင်းနဲ့ Username ကို တိုက်ရိုက်ဆွဲထုတ်ခြင်း
+  const fullName = 
+    user?.fullName || 
+    user?.user?.fullName || 
+    user?.name || 
+    user?.adminName || 
+    (user?.username === 'adminPhyo' ? 'Admin Phyo' : 'Admin User');
+
+  const username = 
+    user?.username || 
+    user?.user?.username || 
+    user?.email || 
+    'admin001';
+
+  const initial = fullName !== 'Admin User' ? fullName.charAt(0).toUpperCase() : 'A';
 
   return (
     <div className="flex h-screen w-screen bg-gray-50 font-sans antialiased text-left overflow-hidden relative">
@@ -104,6 +121,7 @@ const AdminLayout = () => {
           <nav className="p-4 space-y-1.5 text-xs font-semibold flex-1 overflow-y-auto">
             <NavLink 
               to="/admin/dashboard"
+              title="Overview Dashboard"
               className={({ isActive }) => `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer select-none relative z-30 ${
                 isActive ? 'bg-amber-600 text-white font-bold shadow-md' : 'hover:bg-slate-800 text-slate-400'
               }`}
@@ -113,29 +131,63 @@ const AdminLayout = () => {
 
             <NavLink 
               to="/admin/drivers"
+              title="Deliver Management"
               className={({ isActive }) => `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer select-none relative z-30 ${
                 isActive ? 'bg-amber-600 text-white font-bold shadow-md' : 'hover:bg-slate-800 text-slate-400'
               }`}
             >
               <Bike className="w-4 h-4 shrink-0" /> Deliver Management 
             </NavLink>
+            
+            <NavLink 
+              to="/admin/inner-city-dispatch" 
+              title="Assigned inner city parcel tasks"
+              className={({ isActive }) => `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer select-none relative z-30 ${
+                isActive ? 'bg-amber-600 text-white font-bold shadow-md' : 'hover:bg-slate-800 text-slate-400'
+              }`}
+            >
+              <Truck className="w-4 h-4 shrink-0" /> Inner City Management
+            </NavLink>
+            
+            <NavLink 
+              to="/admin/outer-city-dispatch" 
+              title="Assigned outer city tasks"
+              className={({ isActive }) => `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer select-none relative z-30 ${
+                isActive ? 'bg-amber-600 text-white font-bold shadow-md' : 'hover:bg-slate-800 text-slate-400'
+              }`}
+            >
+              <Truck className="w-4 h-4 shrink-0" /> Outer City Management
+            </NavLink>
 
             <NavLink 
               to="/admin/dispatch" 
+              title="Order Management"
               className={({ isActive }) => `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer select-none relative z-30 ${
                 isActive ? 'bg-amber-600 text-white font-bold shadow-md' : 'hover:bg-slate-800 text-slate-400'
               }`}
             >
               <Radio className="w-4 h-4 shrink-0" /> Order Management
             </NavLink>
-
+           
             <NavLink 
               to="/admin/users"
+              title="User Management"
               className={({ isActive }) => `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer select-none relative z-30 ${
                 isActive ? 'bg-amber-600 text-white font-bold shadow-md' : 'hover:bg-slate-800 text-slate-400'
               }`}
             >
               <Users className="w-4 h-4 shrink-0" /> User Management
+            </NavLink>
+
+            {/* 👈 Profile Menu ထည့်သွင်းထားခြင်း */}
+            <NavLink 
+              to="/admin/profile"
+              title="Admin profile settings"
+              className={({ isActive }) => `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all cursor-pointer select-none relative z-30 ${
+                isActive ? 'bg-amber-600 text-white font-bold shadow-md' : 'hover:bg-slate-800 text-slate-400'
+              }`}
+            >
+              <User className="w-4 h-4 shrink-0" /> Profile
             </NavLink>
           </nav>
         </div>
@@ -157,24 +209,33 @@ const AdminLayout = () => {
       <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative z-10">
         
         {/* TOP NAVBAR COMPONENT */}
-        <div className="bg-white p-4 border-b border-gray-200 flex items-center gap-4 shadow-sm shrink-0 relative z-10">
-          <button 
-            onClick={() => setIsSidebarOpen(!isSidebarOpen)}
-            className="px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center gap-1"
-          >
-            {isSidebarOpen ? (
-              <>
+        <div className="bg-white p-4 border-b border-gray-200 flex items-center justify-between shadow-sm shrink-0 relative z-10">
+          <div className="flex items-center gap-4">
+            <button 
+              onClick={() => setIsSidebarOpen(!isSidebarOpen)}
+              className="px-3 py-1.5 text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg border border-slate-200 transition-all cursor-pointer flex items-center gap-1"
+            >
+              {isSidebarOpen ? (
                 <ChevronLeft className="w-3.5 h-3.5" />
-              </>
-            ) : (
-              <>
+              ) : (
                 <Menu className="w-3.5 h-3.5" />
-              </>
-            )}
-          </button>
-          
-          <div>
-            <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Admin Control Panel</span>
+              )}
+            </button>
+            
+            <div>
+              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Admin Control Panel</span>
+            </div>
+          </div>
+
+          {/* Admin Real Name & Username Display */}
+          <div className="flex items-center gap-3">
+            <div className="flex flex-col text-right">
+              <span className="text-xs font-black text-gray-900">{fullName}</span>
+              <span className="text-[10px] text-slate-500 font-mono font-bold">@{username}</span>
+            </div>
+            <div className="w-9 h-9 rounded-full bg-slate-900 text-amber-400 font-black text-xs flex items-center justify-center shadow-inner border border-slate-700">
+              {initial}
+            </div>
           </div>
         </div>
 

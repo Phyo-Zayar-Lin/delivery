@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   RefreshCw, 
   AlertTriangle, 
@@ -17,14 +17,18 @@ import {
 import api from '../../services/api';
 import StatusBadge from '../../components/StatusBadge';
 
-const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChange, onAssign, isSubmitting }) => {
+const ParcelRow = React.memo(({ parcel }) => {
   const [showDetailModal, setShowDetailModal] = useState(false);
+  const isInterCity = parcel.deliveryType === 'inter-city' || parcel.zone === 'inter-city';
 
   return (
     <>
       <tr className="hover:bg-gray-50/50 transition-colors">
         <td className="px-6 py-4 font-mono font-bold text-amber-600">
-          #{parcel.trackingNumber || parcel.id}
+          <div>#{parcel.trackingNumber || parcel.id}</div>
+          <span className="inline-block mt-1 px-1.5 py-0.5 text-[10px] font-extrabold uppercase rounded bg-slate-100 text-slate-600">
+            {parcel.deliveryType || parcel.zone || 'intra-city'}
+          </span>
         </td>
         <td className="px-6 py-4">
           <div className="font-extrabold text-gray-900 text-sm">{parcel.title}</div>
@@ -35,30 +39,26 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
         <td className="px-6 py-4">
           <StatusBadge status={parcel.status} />
         </td>
-        <td className="px-6 py-4">
-          {parcel.status === 'PENDING' ? (
-            <select
-              value={selectedDriverId || ''}
-              onChange={(e) => onDriverChange(parcel.id, e.target.value)}
-              disabled={isSubmitting}
-              className="w-full text-xs bg-gray-50 border border-gray-300 rounded-md p-2 focus:ring-1 focus:ring-amber-500 focus:border-amber-500 font-bold cursor-pointer"
-            >
-              <option value="">-- Choose Driver --</option>
-              {drivers.map(driver => (
-                <option key={driver.id} value={driver.id}>
-                  {driver.user?.fullName || driver.driverName || 'Fleet Agent'} ({driver.vehicleNumber || 'No Plate'})
-                </option>
-              ))}
-            </select>
-          ) : (
-            <div className="text-xs font-bold text-slate-700 bg-slate-100 p-2 rounded-md flex items-center gap-1">
+        
+        {/* Driver Info Section (Read-Only Display) */}
+        <td className="px-6 py-4 space-y-1.5">
+          <div className="text-xs font-bold text-slate-700 bg-slate-100 p-2 rounded-md flex items-center gap-1.5">
+            <Truck size={14} className="text-amber-600 shrink-0" />
+            <span className="truncate">
+              Main: {parcel.driver?.user?.fullName || parcel.driverName || parcel.assignedDriverName || 'Not Assigned'}
+            </span>
+          </div>
+
+          {isInterCity && (
+            <div className="text-xs font-bold text-amber-800 bg-amber-50 p-2 rounded-md flex items-center gap-1.5 border border-amber-200">
               <Truck size={14} className="text-amber-600 shrink-0" />
               <span className="truncate">
-                {parcel.driver?.user?.fullName || parcel.driverName || parcel.assignedDriverName || 'Assigned'}
+                Local: {parcel.localDriver?.user?.fullName || parcel.localDriverName || 'Not Assigned'}
               </span>
             </div>
           )}
         </td>
+
         {/* Detail Button */}
         <td className="px-6 py-4 text-center">
           <button
@@ -68,23 +68,13 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
             <Eye size={13} /> Detail
           </button>
         </td>
-        <td className="px-6 py-4 text-right">
-          <button
-            onClick={() => onAssign(parcel.id)}
-            disabled={isSubmitting || !selectedDriverId || parcel.status !== 'PENDING'}
-            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-500 font-bold text-xs rounded-md shadow-sm transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer inline-flex items-center gap-1.5"
-          >
-            {isSubmitting ? 'Deploying...' : 'Assign'}
-          </button>
-        </td>
       </tr>
 
-      {/* 📦 PARCEL DETAILS MODAL (WITH SENDER & RECEIVER INFO) */}
+      {/* 📦 PARCEL DETAILS MODAL */}
       {showDetailModal && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-xs transition-all">
           <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-gray-100 overflow-hidden text-left relative p-6 space-y-4 animate-in fade-in zoom-in duration-200 max-h-[90vh] overflow-y-auto">
             
-            {/* Top Tracking & Close Button */}
             <div className="flex justify-between items-start">
               <div>
                 <span className="font-mono font-bold text-xs text-slate-400 tracking-wider">
@@ -100,13 +90,11 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
               </button>
             </div>
 
-            {/* Parcel Title */}
             <div className="space-y-1">
               <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block">Parcel Title</span>
               <div className="text-sm font-extrabold text-gray-900">{parcel.title || 'N/A'}</div>
             </div>
 
-            {/* 🛑 CANCEL REASON BOX (Visible when cancelled and reason exists) */}
             {parcel.status === 'CANCELLED' && parcel.reason && (
               <div className="bg-rose-50/70 p-3.5 rounded-xl border border-rose-200 space-y-1.5">
                 <span className="text-[10px] font-black text-rose-700 uppercase tracking-widest block flex items-center gap-1">
@@ -118,7 +106,6 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
               </div>
             )}
 
-            {/* 👤 SENDER INFORMATION BOX */}
             <div className="bg-amber-50/40 p-3.5 rounded-xl border border-amber-100/80 space-y-3">
               <span className="text-[10px] font-black text-amber-700 uppercase tracking-widest block">Sender Information</span>
               <div className="grid grid-cols-2 gap-4">
@@ -133,7 +120,6 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
               </div>
             </div>
 
-            {/* 👤 RECEIVER INFORMATION BOX */}
             <div className="bg-gray-50 p-3.5 rounded-xl border border-gray-100 space-y-3">
               <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest block">Receiver Information</span>
               <div className="grid grid-cols-2 gap-4">
@@ -148,7 +134,6 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
               </div>
             </div>
 
-            {/* Addresses */}
             <div className="space-y-3">
               <div className="space-y-1">
                 <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block">Pickup Address (From)</span>
@@ -160,7 +145,6 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
               </div>
             </div>
 
-            {/* Order Date & Delivery Zone */}
             <div className="grid grid-cols-2 gap-4 pt-1 border-t border-gray-100">
               <div className="space-y-1">
                 <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block">Order Date</span>
@@ -176,7 +160,6 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
               </div>
             </div>
 
-            {/* Delivery Fee & Assigned Driver Box */}
             <div className="grid grid-cols-2 gap-4 bg-gray-50 p-3 rounded-xl border border-gray-100">
               <div>
                 <span className="text-[10px] font-extrabold text-slate-400 uppercase tracking-widest block mb-0.5">Delivery Fee</span>
@@ -189,10 +172,14 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
                 <div className="text-xs font-bold text-slate-800 truncate">
                   {parcel.driver?.user?.fullName || parcel.driverName || parcel.assignedDriverName || 'Not Assigned'}
                 </div>
+                {isInterCity && (
+                  <div className="text-xs font-bold text-amber-800 truncate mt-0.5">
+                    Local: {parcel.localDriver?.user?.fullName || parcel.localDriverName || 'Not Assigned'}
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Close Details Button */}
             <div className="pt-2">
               <button
                 onClick={() => setShowDetailModal(false)}
@@ -211,18 +198,15 @@ const ParcelRow = React.memo(({ parcel, drivers, selectedDriverId, onDriverChang
 
 const OrderAssignment = () => {
   const [allParcels, setAllParcels] = useState([]); 
-  const [drivers, setDrivers] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   
   const [toast, setToast] = useState({ show: false, title: '', message: '', type: 'success' });
   const [activeFilter, setActiveFilter] = useState('ALL'); 
   const [zoneFilter, setZoneFilter] = useState('ALL'); 
-  const [sortOrder, setSortOrder] = useState('desc'); // 'desc' = Newest first, 'asc' = Oldest first
-  const [selectedDrivers, setSelectedDrivers] = useState({});
-  const [submittingId, setSubmittingId] = useState(null);
+  const [sortOrder, setSortOrder] = useState('desc'); 
 
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10; 
+  const itemsPerPage = 5;
 
   const fetchData = async () => {
     try {
@@ -231,18 +215,13 @@ const OrderAssignment = () => {
         ? '/parcels/admin/all' 
         : `/parcels/admin/zone?deliveryType=${zoneFilter}`;
 
-      const [parcelsRes, driversRes] = await Promise.all([
-        api.get(endpoint), 
-        api.get('/drivers/available')    
-      ]);
+      const parcelsRes = await api.get(endpoint);
       setAllParcels(parcelsRes.data || []);
-      setDrivers(driversRes.data || []);
-      setSelectedDrivers({}); 
     } catch (err) {
       setToast({
         show: true,
         title: 'Failed to load data',
-        message: 'Could not fetch parcel and driver lists from the server.',
+        message: 'Could not fetch parcel list from the server.',
         type: 'error'
       });
     } finally {
@@ -257,43 +236,51 @@ const OrderAssignment = () => {
   const fetchParcelsByZoneType = (type) => {
     setZoneFilter(type);
     setCurrentPage(1);
-    setSelectedDrivers({});
   };
+
+  // 🚚 Updated transit statuses matching the extended ParcelStatus enum
+  const transitStatuses = [
+    'ASSIGNED',
+    'PICKED_UP',
+    'AT_WAREHOUSE',
+    'LOADING_TO_TRUCK',
+    'IN_TRANSIT',
+    'ARRIVED_AT_GATE',
+    'LOCAL_DRIVER_ASSIGNED',
+    'OUT_FOR_DELIVERY'
+  ];
 
   const counts = useMemo(() => {
     return {
       total: allParcels.length,
       pending: allParcels.filter(p => p.status === 'PENDING').length,
-      transit: allParcels.filter(p => p.status === 'IN_TRANSIT' || p.status === 'PICKED_UP').length,
+      transit: allParcels.filter(p => transitStatuses.includes(p.status)).length,
       delivered: allParcels.filter(p => p.status === 'DELIVERED').length,
       cancelled: allParcels.filter(p => p.status === 'CANCELLED').length
     };
   }, [allParcels]);
 
-  // Filter and Sort Parcels
   const filteredParcels = useMemo(() => {
     let result = [...allParcels];
 
-    // Status Filter
     if (activeFilter === 'PENDING') {
       result = result.filter(p => p.status === 'PENDING');
     } else if (activeFilter === 'TRANSIT') {
-      result = result.filter(p => p.status === 'IN_TRANSIT' || p.status === 'PICKED_UP');
+      result = result.filter(p => transitStatuses.includes(p.status));
     } else if (activeFilter === 'DELIVERED') {
       result = result.filter(p => p.status === 'DELIVERED');
     } else if (activeFilter === 'CANCELLED') {
       result = result.filter(p => p.status === 'CANCELLED');
     }
 
-    // Sorting by Date (createdAt or id)
     result.sort((a, b) => {
       const dateA = new Date(a.createdAt || a.id || 0).getTime();
       const dateB = new Date(b.createdAt || b.id || 0).getTime();
       
       if (sortOrder === 'desc') {
-        return dateB - dateA; // Newest first
+        return dateB - dateA;
       } else {
-        return dateA - dateB; // Oldest first
+        return dateA - dateB;
       }
     });
 
@@ -311,7 +298,6 @@ const OrderAssignment = () => {
   const handleFilterChange = (filterType) => {
     setActiveFilter(filterType);
     setCurrentPage(1); 
-    setSelectedDrivers({}); 
   };
 
   const toggleSortOrder = () => {
@@ -321,40 +307,6 @@ const OrderAssignment = () => {
 
   const handlePageChange = (pageNumber) => {
     setCurrentPage(pageNumber);
-    setSelectedDrivers({}); 
-  };
-
-  const handleDriverSelectChange = useCallback((parcelId, driverId) => {
-    setSelectedDrivers(prev => ({ ...prev, [parcelId]: driverId }));
-  }, []);
-  
-  const handleAssignDriver = async (parcelId) => {
-    const driverProfileId = selectedDrivers[parcelId];
-    if (!driverProfileId) return;
-
-    try {
-      setSubmittingId(parcelId);
-      await api.put(`/parcels/${parcelId}/assign/${driverProfileId}`, {});
-
-      setToast({
-        show: true,
-        title: 'Assignment Successful',
-        message: 'The driver has been successfully assigned to this parcel.',
-        type: 'success'
-      });
-      
-      fetchData(); 
-      setTimeout(() => setToast(prev => ({ ...prev, show: false })), 3000);
-    } catch (err) {
-      setToast({
-        show: true,
-        title: 'Assignment Failed',
-        message: err.response?.data?.message || 'Something went wrong while assigning the driver.',
-        type: 'error'
-      });
-    } finally {
-      setSubmittingId(null);
-    }
   };
 
   return (
@@ -384,8 +336,8 @@ const OrderAssignment = () => {
 
       <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm flex justify-between items-center">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Orders Control</h1>
-          <p className="text-sm text-slate-600 mt-0.5 font-medium">Assign drivers and filter packages by delivery status.</p>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Order Management</h1>
+          <p className="text-sm text-slate-600 mt-0.5 font-medium">View and monitor parcel delivery statuses.</p>
         </div>
         <button onClick={fetchData} className="px-3 py-1.5 text-xs font-bold bg-gray-100 hover:bg-gray-200 border border-gray-200 text-gray-700 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5">
           <RefreshCw size={14} /> Refresh
@@ -415,13 +367,12 @@ const OrderAssignment = () => {
           </button>
         </div>
 
-        {/* 🔄 SORTING TOGGLE BUTTON */}
         <button
           onClick={toggleSortOrder}
           className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs ml-auto"
         >
           <ArrowUpDown size={14} />
-          {sortOrder === 'desc' ? 'Sort: Newest' : 'Sort: Oldest)'}
+          {sortOrder === 'desc' ? 'Sort: Newest' : 'Sort: Oldest'}
         </button>
       </div>
       
@@ -470,15 +421,14 @@ const OrderAssignment = () => {
                   <th className="px-6 py-4">Tracking ID</th>
                   <th className="px-6 py-4">Parcel Info</th>
                   <th className="px-6 py-4">Status</th>
-                  <th className="px-6 py-4">Assign / Driver</th>
-                  <th className="px-6 py-4 text-center">Detail Box</th>
-                  <th className="px-6 py-4 text-right">Action</th>
+                  <th className="px-6 py-4">Assigned Drivers</th>
+                  <th className="px-6 py-4 text-center">Detail</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
                 {filteredParcels.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="px-6 py-12 text-center text-slate-500 font-bold">
+                    <td colSpan="5" className="px-6 py-12 text-center text-slate-500 font-bold">
                       No matching parcels found.
                     </td>
                   </tr>
@@ -487,11 +437,6 @@ const OrderAssignment = () => {
                     <ParcelRow
                       key={parcel.id}
                       parcel={parcel}
-                      drivers={drivers}
-                      selectedDriverId={selectedDrivers[parcel.id]}
-                      onDriverChange={handleDriverSelectChange}
-                      onAssign={handleAssignDriver}
-                      isSubmitting={submittingId === parcel.id}
                     />
                   ))
                 )}

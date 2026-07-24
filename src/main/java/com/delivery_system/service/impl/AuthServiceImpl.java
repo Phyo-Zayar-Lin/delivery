@@ -59,6 +59,7 @@ public class AuthServiceImpl implements AuthService {
                 .token(token)
                 .username(user.getUsername())
                 .email(user.getEmail()) // ဖြည့်စွက်ရန်
+                .fullName(user.getFullName())
                 .role(user.getRole().name()) // .name() ထည့်ပြီး String ပြောင်းပေးလိုက်ပါသည်
                 .build();
     }
@@ -127,6 +128,7 @@ public class AuthServiceImpl implements AuthService {
                 .token(token)
                 .username(savedUser.getUsername())
                 .email(savedUser.getEmail()) // ဖြည့်စွက်ရန်
+                .fullName(savedUser.getFullName())
                 .role(savedUser.getRole().name()) // .name() ထည့်ပြီး String ပြောင်းပေးလိုက်ပါသည်
                 .build();
     }

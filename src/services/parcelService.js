@@ -57,11 +57,18 @@ export const parcelService = {
     return response.data;
   },
 
-  // ၈။ Admin မှ ပါဆယ်အော်ဒါအား ယာဉ်မောင်းထံ တာဝန်ပေးအပ်ရန်
+ // ၈။ Admin မှ ပါဆယ်အော်ဒါအား ယာဉ်မောင်းထံ တာဝန်ပေးအပ်ရန်
   assignDriver: async (parcelId, driverProfileId) => {
     const response = await api.put(`/parcels/${parcelId}/assign/${driverProfileId}`);
     return response.data;
   },
+
+  // 🆕 ၈.၁။ Admin မှ Inter-city ပါဆယ်များအတွက် နယ်ခံ Driver ချိတ်ပေးရန်
+  assignLocalDriver: async (parcelId, localDriverProfileId) => {
+    const response = await api.put(`/parcels/${parcelId}/assign-local/${localDriverProfileId}`);
+    return response.data;
+  },
+  
   // ၉။ Admin အတွက် Zone (Inner City / Outer City) အလိုက် ပါဆယ်များ စစ်ဆေးရန်
   getParcelsByZone: async (deliveryType) => {
     const response = await api.get('/parcels/admin/zone', {

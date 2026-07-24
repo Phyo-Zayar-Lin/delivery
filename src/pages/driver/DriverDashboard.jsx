@@ -3,7 +3,6 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../../services/api';
 import StatusBadge from '../../components/StatusBadge';
 
-// 🎯 Production-Grade Lucide Icons Integration
 import { 
   FileText, 
   XCircle, 
@@ -20,7 +19,10 @@ import {
   Phone,
   MapPin,
   X,
-  Tag 
+  Tag,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight
 } from 'lucide-react';
 
 const DriverDashboard = () => {
@@ -34,6 +36,11 @@ const DriverDashboard = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionLoading, setActionLoading] = useState(null);
+
+  // Sorting and Pagination States
+  const [sortOrder, setSortOrder] = useState('newest'); // 'newest' | 'oldest'
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 5; // တစ်မျက်နှာလျှင် ၅ ခု
 
   const [isOnline, setIsOnline] = useState(() => {
     return localStorage.getItem('driver_is_online') === 'true';
@@ -70,6 +77,34 @@ const DriverDashboard = () => {
     fetchDriverManifests();
   }, []);
   
+  // ဇယားတာဝန်များ filter လုပ်ခြင်း၊ sorting စီခြင်း
+  const activeManifests = manifests.filter(p => p.status !== 'DELIVERED' && p.status !== 'CANCELLED');
+  const completedManifests = manifests.filter(p => p.status === 'DELIVERED');
+  const cancelledManifests = manifests.filter(p => p.status === 'CANCELLED');
+
+  const rawDisplayManifests = currentView === 'active' 
+    ? activeManifests 
+    : (historyFilter === 'DELIVERED' ? completedManifests : cancelledManifests);
+
+  // Sorting Logic (Newest / Oldest)
+  const sortedManifests = [...rawDisplayManifests].sort((a, b) => {
+    const dateA = new Date(a.createdAt || a.assignedAt || a.orderDate || 0);
+    const dateB = new Date(b.createdAt || b.assignedAt || b.orderDate || 0);
+    return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
+  });
+
+  // Pagination Logic (5 items per page)
+  const totalPages = Math.ceil(sortedManifests.length / pageSize) || 1;
+  const paginatedManifests = sortedManifests.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize
+  );
+
+  // မျက်နှာစာပြောင်းသည့်အခါ page ကန့်သတ်ချက်ကျော်မသွားစေရန်
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [currentView, sortOrder, manifests.length]);
+
   const toggleAvailability = async () => {
     const nextState = !isOnline;
     setIsOnline(nextState);
@@ -97,19 +132,10 @@ const DriverDashboard = () => {
     });
   };
 
-  // 🎯 Currency Format Function
   const formatCurrency = (amount) => {
     if (amount === undefined || amount === null) return '0 MMK';
     return `${Number(amount).toLocaleString('en-US')} MMK`;
   };
-
-  const activeManifests = manifests.filter(p => p.status !== 'DELIVERED' && p.status !== 'CANCELLED');
-  const completedManifests = manifests.filter(p => p.status === 'DELIVERED');
-  const cancelledManifests = manifests.filter(p => p.status === 'CANCELLED');
-
-  const displayManifests = currentView === 'active' 
-    ? activeManifests 
-    : (historyFilter === 'DELIVERED' ? completedManifests : cancelledManifests);
 
   const handleStatusUpdate = async (parcelId, nextStatus, reason = null) => {
     try {
@@ -159,6 +185,9 @@ const DriverDashboard = () => {
     const isAnyActionRunning = actionLoading !== null;
     const isCurrentAction = actionLoading === parcel.id;
 
+    const deliveryType = parcel.deliveryType || parcel.zone || '';
+    const isInterCity = deliveryType.toLowerCase() === 'inter-city' || deliveryType.toLowerCase() === 'outer-city';
+
     return (
       <div className="flex flex-wrap gap-1.5 justify-end items-center min-w-[280px]">
         <button
@@ -168,7 +197,7 @@ const DriverDashboard = () => {
           <FileText className="w-3.5 h-3.5" /> Details
         </button>
 
-        {['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT'].includes(parcel.status) && (
+        {['ASSIGNED', 'PICKED_UP', 'IN_TRANSIT', 'ARRIVED_AT_GATE', 'LOCAL_DRIVER_ASSIGNED', 'OUT_FOR_DELIVERY'].includes(parcel.status) && (
           <button 
             onClick={() => handleCancelClick(parcel.id)} 
             disabled={isAnyActionRunning} 
@@ -178,26 +207,46 @@ const DriverDashboard = () => {
           </button>
         )}
 
-        {['PICKED_UP', 'IN_TRANSIT'].includes(parcel.status) && (
+        {['PICKED_UP', 'IN_TRANSIT', 'ARRIVED_AT_GATE', 'LOCAL_DRIVER_ASSIGNED', 'OUT_FOR_DELIVERY'].includes(parcel.status) && (
           <button 
             onClick={() => navigate(`/driver/delivery/${parcel.id}?tab=map`)} 
             disabled={isAnyActionRunning} 
             className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs rounded-md shadow-xs cursor-pointer transition-colors whitespace-nowrap flex items-center gap-1"
           >
-            <Map className="w-3.5 h-3.5" /> Open Map
+            <Map className="w-3.5 h-3.5" />Map
           </button>
         )}
-
-        {parcel.status === 'ASSIGNED' && (
-          <button onClick={() => handleStatusUpdate(parcel.id, 'PICKED_UP')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">{isCurrentAction ? '...' : 'Confirm Pickup'}</button>
-        )}
-
-        {parcel.status === 'PICKED_UP' && (
-          <button onClick={() => handleStatusUpdate(parcel.id, 'IN_TRANSIT')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">{isCurrentAction ? '...' : 'Start Transit'}</button>
-        )}
-
-        {parcel.status === 'IN_TRANSIT' && (
-          <button onClick={() => handleStatusUpdate(parcel.id, 'DELIVERED')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-green-600 hover:bg-green-700 text-white font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">{isCurrentAction ? '...' : 'Set Delivered'}</button>
+    
+        {isInterCity ? (
+          <>
+            {parcel.status === 'ASSIGNED' && (
+              <button onClick={() => handleStatusUpdate(parcel.id, 'PICKED_UP')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">
+                {isCurrentAction ? '...' : 'Mark Picked Up'}
+              </button>
+            )}
+            {(parcel.status === 'ARRIVED_AT_GATE' || parcel.status === 'LOCAL_DRIVER_ASSIGNED') && (
+              <button onClick={() => handleStatusUpdate(parcel.id, 'OUT_FOR_DELIVERY')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">
+                {isCurrentAction ? '...' : 'Start Local Delivery'}
+              </button>
+            )}
+            {parcel.status === 'OUT_FOR_DELIVERY' && (
+              <button onClick={() => handleStatusUpdate(parcel.id, 'DELIVERED')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-green-600 hover:bg-green-700 text-white font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">
+                {isCurrentAction ? '...' : 'Set Delivered'}
+              </button>
+            )}
+          </>
+        ) : (
+          <>
+            {parcel.status === 'ASSIGNED' && (
+              <button onClick={() => handleStatusUpdate(parcel.id, 'PICKED_UP')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">{isCurrentAction ? '...' : 'Confirm Pickup'}</button>
+            )}
+            {parcel.status === 'PICKED_UP' && (
+              <button onClick={() => handleStatusUpdate(parcel.id, 'IN_TRANSIT')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">{isCurrentAction ? '...' : 'Start Transit'}</button>
+            )}
+            {parcel.status === 'IN_TRANSIT' && (
+              <button onClick={() => handleStatusUpdate(parcel.id, 'DELIVERED')} disabled={isAnyActionRunning} className="px-2.5 py-1.5 bg-green-600 hover:bg-green-700 text-white font-bold text-xs rounded-md shadow-xs cursor-pointer transition-all whitespace-nowrap">{isCurrentAction ? '...' : 'Set Delivered'}</button>
+            )}
+          </>
         )}
 
         {parcel.status === 'DELIVERED' && (
@@ -215,9 +264,8 @@ const DriverDashboard = () => {
   };
 
   return (
-    <div className="space-y-6 font-sans w-full max-w-full overflow-hidden block">
+    <div className="space-y-6 font-sans w-full max-w-full overflow-hidden block text-left">
       
-      {/* ၁။ CUSTOM ALERT MODAL */}
       {alertModal.show && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
           <div className="bg-white rounded-2xl p-6 max-w-sm w-full shadow-2xl border border-gray-100 text-center space-y-4">
@@ -233,7 +281,6 @@ const DriverDashboard = () => {
         </div>
       )}
 
-      {/* ၂။ CUSTOM CANCEL MODAL */}
       {cancelModal.show && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
           <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl border border-gray-100 space-y-4 text-left">
@@ -248,7 +295,7 @@ const DriverDashboard = () => {
             </div>
             <div className="space-y-2">
               <label className="text-xs font-extrabold text-slate-700">Cancellation Reason</label>
-              <textarea rows="3" value={cancelModal.reason} onChange={(e) => setCancelModal({ ...cancelModal, reason: e.target.value })} placeholder="Example - Unable to contact the customer by phone..." className="w-full px-3 py-2 border border-gray-200 text-xs rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 bg-gray-50/50 text-gray-800 placeholder-slate-400" />
+              <textarea rows="3" value={cancelModal.reason} onChange={(e) => setCancelModal({ ...cancelModal, reason: e.target.value })} placeholder="Example - Unable to contact customer..." className="w-full px-3 py-2 border border-gray-200 text-xs rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500 bg-gray-50/50 text-gray-800 placeholder-slate-400" />
             </div>
             <div className="flex gap-2 pt-2 border-t">
               <button onClick={() => setCancelModal({ show: false, parcelId: null, reason: '' })} className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-xl text-xs cursor-pointer">Cancel</button>
@@ -258,7 +305,6 @@ const DriverDashboard = () => {
         </div>
       )}
 
-      {/* ၃။ 🎯 DRIVER VIEW DETAILS MODAL */}
       {isDetailModalOpen && selectedParcel && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm">
           <div className="bg-white rounded-2xl w-full max-w-md p-6 shadow-2xl border border-slate-100 relative text-left space-y-4">
@@ -324,96 +370,151 @@ const DriverDashboard = () => {
         </div>
       )}
 
-      {/* MOBILE VIEW TABS */}
-      <div className="flex md:hidden bg-white p-2 rounded-xl border border-gray-200 shadow-sm gap-2">
-        <button onClick={() => navigate('/driver/dashboard')} className={`flex-1 py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${currentView === 'active' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-slate-600'}`}>
-          <Truck className="w-4 h-4" /> Active ({activeManifests.length})
-        </button>
-        <button onClick={() => navigate('/driver/dashboard?view=history')} className={`flex-1 py-2 rounded-lg text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer ${currentView === 'history' ? 'bg-amber-500 text-slate-950 shadow-sm' : 'text-slate-600'}`}>
-          <ClipboardList className="w-4 h-4" /> History
-        </button>
-      </div>
-
       {/* Dashboard Top Banner */}
       <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="text-left">
-          <h2 className="text-xl font-bold text-gray-900 tracking-tight">{currentView === 'active' ? 'Driver Tasks' : 'My Order History Log'}</h2>
-          <p className="text-sm text-slate-600 mt-0.5">{currentView === 'active' ? 'Manage your assigned delivery tasks and delivery progress here.' : 'History log of your completed or cancelled delivery tasks.'}</p>
+        <div>
+          <h2 className="text-xl font-bold text-gray-900 tracking-tight">Deliver Active Orders</h2>
+          <p className="text-sm text-slate-600 mt-0.5">Overview of all assigned active parcel tasks across zones.</p>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <button onClick={toggleAvailability} className={`flex-1 sm:flex-initial font-bold rounded-lg text-xs px-4 py-2 border transition-all shadow-sm cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${isOnline ? 'bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100' : 'bg-green-600 text-white border-green-700 hover:bg-green-700'}`}>
-            <Power className="w-4 h-4" /> {isOnline ? 'Go Offline' : 'Go Online'}
-          </button>
+          <div className="flex items-center gap-1.5 bg-gray-100 p-1 rounded-lg border border-gray-200">
+            {/* Go Online Button */}
+            <button 
+              onClick={() => {
+                if (!isOnline) toggleAvailability();
+              }}
+              className={`font-bold rounded-md text-xs px-3 py-1.5 transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                isOnline 
+                  ? 'bg-green-600 text-white shadow-sm' 
+                  : 'bg-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Online
+            </button>
+
+            {/* Go Offline Button */}
+            <button 
+              onClick={() => {
+                if (isOnline) toggleAvailability();
+              }}
+              className={`font-bold rounded-md text-xs px-3 py-1.5 transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                !isOnline 
+                  ? 'bg-rose-600 text-white shadow-sm' 
+                  : 'bg-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Offline
+            </button>
+          </div>
           <button onClick={fetchDriverManifests} disabled={isLoading} className="flex-1 sm:flex-initial inline-flex items-center justify-center font-bold rounded-lg text-xs px-4 py-2 border border-gray-300 bg-white text-slate-700 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer disabled:opacity-50 whitespace-nowrap gap-1.5">
             <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} /> Refresh
           </button>
         </div>
       </div>
 
-      {currentView === 'history' && (
-        <div className="flex justify-start gap-2 bg-slate-100 p-1 rounded-xl max-w-xs border border-gray-200">
-          <button onClick={() => setHistoryFilter('DELIVERED')} className={`flex-1 text-center py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 ${historyFilter === 'DELIVERED' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
-            <CheckCircle size={14} className="text-green-600" /> Delivered
-          </button>
-          <button onClick={() => setHistoryFilter('CANCELLED')} className={`flex-1 text-center py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 ${historyFilter === 'CANCELLED' ? 'bg-white text-red-600 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}>
-            <XCircle size={14} className="text-red-600" /> Cancelled
-          </button>
-        </div>
-      )}
-
       {error && <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-extrabold text-left flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> {error}</div>}
+
+      {/* Sorting & Stats Bar */}
+      <div className="flex flex-col sm:flex-row justify-between items-center bg-white p-3 px-4 rounded-xl border border-gray-200 shadow-sm gap-3">
+        <div className="text-xs font-bold text-slate-600">
+          Total Tasks: <span className="text-amber-600 font-black">{sortedManifests.length}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-bold text-slate-500 flex items-center gap-1">
+            <ArrowUpDown className="w-3.5 h-3.5" /> Sort By:
+          </span>
+          <select 
+            value={sortOrder} 
+            onChange={(e) => setSortOrder(e.target.value)}
+            className="bg-gray-50 border border-gray-200 text-xs font-bold text-slate-800 rounded-lg px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500 cursor-pointer"
+          >
+            <option value="newest">Newest First</option>
+            <option value="oldest">Oldest First</option>
+          </select>
+        </div>
+      </div>
 
       {isLoading ? (
         <div className="p-12 flex justify-center items-center">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-amber-500 border-t-transparent"></div>
         </div>
-      ) : displayManifests.length === 0 ? (
+      ) : sortedManifests.length === 0 ? (
         <div className="p-16 bg-white rounded-xl border border-gray-200 shadow-sm text-center space-y-3">
           <div className="w-16 h-16 bg-gray-100 text-slate-400 rounded-full flex items-center justify-center mx-auto shadow-inner">
             <Inbox className="w-8 h-8" />
           </div>
-          <h3 className="text-sm font-extrabold text-gray-900">No Records Found</h3>
+          <h3 className="text-sm font-extrabold text-gray-900">No Active Tasks Found</h3>
         </div>
       ) : (
-        <div className="w-full block overflow-x-auto bg-white rounded-xl border border-gray-200 shadow-sm">
-          <table className="w-full text-left border-collapse min-w-[700px]">
-            <thead>
-              <tr className="bg-gray-50 text-slate-700 text-[11px] uppercase font-extrabold tracking-wider border-b border-gray-200">
-                <th className="px-6 py-3.5">
-                  <div className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> Assigned Date</div>
-                </th>
-                <th className="px-6 py-3.5">Parcel Name</th>
-                <th className="px-6 py-3.5">Status</th>
-                <th className="px-6 py-3.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200 text-xs text-gray-900">
-              {displayManifests.map((parcel) => (
-                <tr key={parcel.id} className="hover:bg-gray-50/50 transition-colors">
-                  <td className="px-6 py-4 font-bold text-slate-600 whitespace-nowrap">
-                    {formatDate(parcel.createdAt || parcel.assignedAt || parcel.orderDate)}
-                  </td>
-                  <td className="px-6 py-4 text-left">
-                    <div className="font-extrabold text-gray-950 text-sm max-w-[280px] truncate flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <span>{parcel.title || parcel.name || parcel.parcelName || 'Unnamed Order'}</span>
-                    </div>
-                    {parcel.description && (
-                      <div className="text-[11px] font-medium text-slate-500 mt-0.5 max-w-[280px] truncate">
-                        {parcel.description}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-6 py-4 text-left whitespace-nowrap">
-                    <StatusBadge status={parcel.status} />
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    {renderActionButtons(parcel)}
-                  </td>
+        <div className="w-full space-y-3">
+          <div className="w-full block overflow-x-auto bg-white rounded-xl border border-gray-200 shadow-sm">
+            <table className="w-full text-left border-collapse min-w-[700px]">
+              <thead>
+                <tr className="bg-gray-50 text-slate-700 text-[11px] uppercase font-extrabold tracking-wider border-b border-gray-200">
+                  <th className="px-6 py-3.5">
+                    <div className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> Assigned Date</div>
+                  </th>
+                  <th className="px-6 py-3.5">Parcel Name</th>
+                  <th className="px-6 py-3.5">Status</th>
+                  <th className="px-6 py-3.5 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-gray-200 text-xs text-gray-900">
+                {paginatedManifests.map((parcel) => (
+                  <tr key={parcel.id} className="hover:bg-gray-50/50 transition-colors">
+                    <td className="px-6 py-4 font-bold text-slate-600 whitespace-nowrap">
+                      {formatDate(parcel.createdAt || parcel.assignedAt || parcel.orderDate)}
+                    </td>
+                    <td className="px-6 py-4 text-left">
+                      <div className="font-extrabold text-gray-950 text-sm max-w-[280px] truncate flex items-center gap-1.5">
+                        <Tag className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span>{parcel.title || parcel.name || parcel.parcelName || 'Unnamed Order'}</span>
+                      </div>
+                      {parcel.description && (
+                        <div className="text-[11px] font-medium text-slate-500 mt-0.5 max-w-[280px] truncate">
+                          {parcel.description}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 text-left whitespace-nowrap">
+                      <StatusBadge status={parcel.status} />
+                    </td>
+                    <td className="px-6 py-4 text-right">
+                      {renderActionButtons(parcel)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between bg-white px-4 py-3 rounded-xl border border-gray-200 shadow-sm">
+              <div className="text-xs font-semibold text-slate-500">
+                Showing <span className="font-bold text-slate-800">{((currentPage - 1) * pageSize) + 1}</span> to <span className="font-bold text-slate-800">{Math.min(currentPage * pageSize, sortedManifests.length)}</span> of <span className="font-bold text-slate-800">{sortedManifests.length}</span> tasks
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+                  disabled={currentPage === 1}
+                  className="p-2 border border-gray-200 rounded-lg text-slate-600 hover:bg-gray-50 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="text-xs font-bold text-slate-700 px-3">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+                  disabled={currentPage === totalPages}
+                  className="p-2 border border-gray-200 rounded-lg text-slate-600 hover:bg-gray-50 disabled:opacity-30 disabled:hover:bg-transparent cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

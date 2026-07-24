@@ -32,10 +32,16 @@ public class ParcelResponse {
     private Long driverId;
     private String driverName;
     private String driverPhone;
- // 🆕 React Frontend စဖွင့်ချင်း မြေပုံပေါ်တွင် ဒရိုင်ဘာ တည်နေရာ ချက်ချင်းပေါ်စေရန် Fields အသစ်ထည့်ခြင်း
+    
+    // 🆕 React Frontend စဖွင့်ချင်း မြေပုံပေါ်တွင် ဒရိုင်ဘာ တည်နေရာ ချက်ချင်းပေါ်စေရန် Fields အသစ်ထည့်ခြင်း
     private Double driverLatitude;
     private Double driverLongitude;
     
+    // 🆕 Inter-city အော်ဒါများအတွက် နယ်ခံ Driver အချက်အလက်များ
+    private Long localDriverId;
+    private String localDriverName;
+    private String localDriverPhone;
+
     // Pickup Details
     private String pickupAddress;
     private Double pickupLatitude;
@@ -61,7 +67,6 @@ public class ParcelResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     
-    //from test(13.7)
     // 🎯 NEW: React Frontend မှ <TrackingTimeline /> အတွက် လက်ခံမည့် ခရီးစဉ်မှတ်တမ်း List
     private List<TimelineStepDTO> timeline;
 
@@ -73,8 +78,8 @@ public class ParcelResponse {
     @AllArgsConstructor
     @Builder
     public static class TimelineStepDTO {
-        private String status;           // ဥပမာ: "PICKED_UP", "DELIVERED"
-        private String title;            // ဥပမာ: "ပါဆယ်သည် ပင်မဂိုဒေါင်မှ ထွက်ခွာနေပါပြီ"
-        private String time;             // ဥပမာ: "13 July 2026 - 03:40 PM"
+        private String status;               // ဥပမာ: "PICKED_UP", "DELIVERED"
+        private String title;                // ဥပမာ: "ပါဆယ်သည် ပင်မဂိုဒေါင်မှ ထွက်ခွာနေပါပြီ"
+        private String time;                 // ဥပမာ: "13 July 2026 - 03:40 PM"
     }
 }

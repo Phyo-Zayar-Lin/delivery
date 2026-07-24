@@ -33,7 +33,6 @@ public class ParcelServiceImpl implements ParcelService {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMMM yyyy - hh:mm a");
 
-    // 🎯 ဇုန်တန်ဖိုးများကို အမှားအယွင်းမရှိအောင် စစ်ဆေးပေးသည့် Helper Method
     private String normalizeDeliveryType(String rawType) {
         if (rawType == null) return "intra-city";
         String upper = rawType.trim().toUpperCase();
@@ -83,8 +82,6 @@ public class ParcelServiceImpl implements ParcelService {
                 .orElseThrow(() -> new ResourceNotFoundException("Customer account not found: " + customerUsername));
 
         String uniqueTrackingNumber = "DLV-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-
-        // 🎯 ဤနေရာတွင် Customer ရွေးလိုက်သော deliveryType ကို အလိုအလျောက် စနစ်တကျ ပြောင်းလဲသိမ်းဆည်းမည်
         String finalDeliveryType = normalizeDeliveryType(request.getDeliveryType());
 
         Parcel parcel = Parcel.builder()
@@ -104,7 +101,7 @@ public class ParcelServiceImpl implements ParcelService {
                 .weightCategory(request.getWeightCategory())
                 .deliveryFee(request.getDeliveryFee())
                 .isExpress(request.getIsExpress() != null ? request.getIsExpress() : true) 
-                .deliveryType(finalDeliveryType) // 👈 စစ်ဆေးပြီးသား တန်ဖိုးကို ထည့်ပါ
+                .deliveryType(finalDeliveryType)
                 .targetCity(request.getTargetCity())
                 .build();
 
@@ -153,7 +150,46 @@ public class ParcelServiceImpl implements ParcelService {
         trackingLogRepository.save(allocationLog);
 
         ParcelResponse response = mapToParcelResponse(updatedParcel);
-        
+        messagingTemplate.convertAndSend("/topic/parcel-status/" + parcelId, response);
+
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public ParcelResponse assignLocalDriver(Long parcelId, Long localDriverProfileId) {
+        Parcel parcel = parcelRepository.findById(parcelId)
+                .orElseThrow(() -> new ResourceNotFoundException("Parcel manifest not found with ID: " + parcelId));
+
+        if (!"inter-city".equalsIgnoreCase(parcel.getDeliveryType())) {
+            throw new InvalidActionException("Local driver assignment is only applicable for inter-city delivery parcels.");
+        }
+
+        if (parcel.getStatus() != ParcelStatus.ARRIVED_AT_GATE) {
+            throw new InvalidActionException("Cannot assign local driver. Parcel must be at 'ARRIVED_AT_GATE' state.");
+        }
+
+        DriverProfile localDriverProfile = driverProfileRepository.findById(localDriverProfileId)
+                .orElseThrow(() -> new ResourceNotFoundException("Driver profile record not found with ID: " + localDriverProfileId));
+
+        if (!localDriverProfile.isAvailable()) {
+            throw new InvalidActionException("Selected local driver is currently offline or occupied.");
+        }
+
+        parcel.setLocalDriver(localDriverProfile.getUser());
+        parcel.setStatus(ParcelStatus.LOCAL_DRIVER_ASSIGNED);
+        Parcel updatedParcel = parcelRepository.save(parcel);
+
+        TrackingLog allocationLog = TrackingLog.builder()
+                .parcel(updatedParcel)
+                .driverProfile(localDriverProfile)
+                .latitude(localDriverProfile.getCurrentLatitude())
+                .longitude(localDriverProfile.getCurrentLongitude())
+                .statusDescription("နယ်ခံ Delivery Driver မှ ပါဆယ်အား လက်ခံရယူလိုက်ပါပြီ (Local Driver Assigned: " + localDriverProfile.getUser().getFullName() + ")")
+                .build();
+        trackingLogRepository.save(allocationLog);
+
+        ParcelResponse response = mapToParcelResponse(updatedParcel);
         messagingTemplate.convertAndSend("/topic/parcel-status/" + parcelId, response);
 
         return response;
@@ -165,56 +201,88 @@ public class ParcelServiceImpl implements ParcelService {
         Parcel parcel = parcelRepository.findById(parcelId)
                 .orElseThrow(() -> new ResourceNotFoundException("Parcel manifest not found with ID: " + parcelId));
 
-        if (parcel.getDriver() == null || !parcel.getDriver().getUsername().equals(driverUsername)) {
-            throw new InvalidActionException("Access Denied: You are not the assigned driver for this delivery package.");
+        boolean isPrimaryDriver = parcel.getDriver() != null && parcel.getDriver().getUsername().equals(driverUsername);
+        boolean isLocalDriver = parcel.getLocalDriver() != null && parcel.getLocalDriver().getUsername().equals(driverUsername);
+
+        if (!isPrimaryDriver && !isLocalDriver) {
+            throw new InvalidActionException("Access Denied: You are not assigned as a driver for this package.");
         }
 
         ParcelStatus currentStatus = parcel.getStatus();
+        boolean isInterCity = "inter-city".equalsIgnoreCase(parcel.getDeliveryType());
 
         if (targetStatus != ParcelStatus.CANCELLED) {
-            if (targetStatus == ParcelStatus.PICKED_UP && currentStatus != ParcelStatus.ASSIGNED) {
-                throw new InvalidActionException("Invalid Transition: Parcel must be ASSIGNED before it can be marked as PICKED_UP.");
-            }
-            
-            if (targetStatus == ParcelStatus.DELIVERED) {
-                if (currentStatus != ParcelStatus.PICKED_UP && currentStatus != ParcelStatus.IN_TRANSIT) {
-                    throw new InvalidActionException("Invalid Transition: Parcel must be PICKED_UP or IN_TRANSIT from location before marking as DELIVERED.");
+            if (isPrimaryDriver) {
+                if (isInterCity) {
+                    // Inter-city Main Driver: PICKED_UP သို့မဟုတ် AT_WAREHOUSE သို့ ပြောင်းနိုင်သည်
+                    if (targetStatus == ParcelStatus.PICKED_UP && currentStatus != ParcelStatus.ASSIGNED) {
+                        throw new InvalidActionException("Invalid Transition: Parcel must be ASSIGNED before it can be marked as PICKED_UP.");
+                    }
+                    if (targetStatus != ParcelStatus.PICKED_UP && targetStatus != ParcelStatus.AT_WAREHOUSE) {
+                        throw new InvalidActionException("Inter-city Main Driver သည် PICKED_UP နှင့် AT_WAREHOUSE အဆင့်များကိုသာ ပြောင်းလဲနိုင်ပါသည်။");
+                    }
+                } else {
+                    // Intra-city (Inner-city) Driver: PICKED_UP, IN_TRANSIT သို့မဟုတ် DELIVERED သို့ ပြောင်းနိုင်သည်
+                    if (targetStatus == ParcelStatus.PICKED_UP && currentStatus != ParcelStatus.ASSIGNED) {
+                        throw new InvalidActionException("Invalid Transition: Parcel must be ASSIGNED before it can be marked as PICKED_UP.");
+                    }
+                    if (targetStatus == ParcelStatus.IN_TRANSIT && currentStatus != ParcelStatus.PICKED_UP) {
+                        throw new InvalidActionException("Invalid Transition: Parcel must be PICKED_UP before marking as IN_TRANSIT.");
+                    }
+                    if (targetStatus == ParcelStatus.DELIVERED && currentStatus != ParcelStatus.IN_TRANSIT && currentStatus != ParcelStatus.PICKED_UP) {
+                        throw new InvalidActionException("Invalid Transition: Parcel status must be IN_TRANSIT or PICKED_UP before marking as DELIVERED.");
+                    }
+                    if (targetStatus != ParcelStatus.PICKED_UP && targetStatus != ParcelStatus.IN_TRANSIT && targetStatus != ParcelStatus.DELIVERED) {
+                        throw new InvalidActionException("Inner-city Driver သည် PICKED_UP, IN_TRANSIT နှင့် DELIVERED အဆင့်များကိုသာ ပြောင်းလဲနိုင်ပါသည်။");
+                    }
+                }
+            } else if (isLocalDriver) {
+                // Local Driver: OUT_FOR_DELIVERY သို့မဟုတ် DELIVERED ကိုသာ ပြောင်းနိုင်မည်
+                if (targetStatus != ParcelStatus.OUT_FOR_DELIVERY && targetStatus != ParcelStatus.DELIVERED) {
+                    throw new InvalidActionException("Local Driver သည် OUT_FOR_DELIVERY နှင့် DELIVERED အဆင့်များကိုသာ ပြောင်းလဲနိုင်ပါသည်။");
+                }
+                if (targetStatus == ParcelStatus.DELIVERED && currentStatus != ParcelStatus.OUT_FOR_DELIVERY) {
+                    throw new InvalidActionException("Invalid Transition: Parcel must be OUT_FOR_DELIVERY before marking as DELIVERED.");
                 }
             }
         } else {
             if (reason == null || reason.trim().isEmpty()) {
-                throw new InvalidActionException("Invalid Action: အော်ဒါကို ပယ်ဖျက်ရန်အတွက် အကြောင်းပြချက် (Reason/Description) ထည့်သွင်းပေးရပါမည်။");
+                throw new InvalidActionException("Invalid Action: အော်ဒါကို ပယ်ဖျက်ရန်အတွက် အကြောင်းပြချက် (Reason) ထည့်သွင်းပေးရပါမည်။");
             }
         }
 
         parcel.setStatus(targetStatus);
         
-     // 🎯 Cancel ဖြစ်ပါက reason ကို ဤနေရာတွင် သိမ်းဆည်းပါ
         if (targetStatus == ParcelStatus.CANCELLED && reason != null && !reason.trim().isEmpty()) {
             parcel.setReason(reason.trim());
         }
         
+        String activeDriverUsername = isLocalDriver ? parcel.getLocalDriver().getUsername() : driverUsername;
         if (targetStatus == ParcelStatus.DELIVERED || targetStatus == ParcelStatus.CANCELLED) {
-            DriverProfile driverProfile = driverProfileRepository.findByUser_Username(driverUsername)
-                    .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found for user: " + driverUsername));
+            DriverProfile driverProfile = driverProfileRepository.findByUser_Username(activeDriverUsername)
+                    .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found for user: " + activeDriverUsername));
             driverProfile.setAvailable(true);
             driverProfileRepository.save(driverProfile);
         }
         
         Parcel updatedParcel = parcelRepository.save(parcel);
 
-        DriverProfile activeDriverProfile = driverProfileRepository.findByUser_Username(driverUsername)
-                .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found for user: " + driverUsername));
+        DriverProfile activeDriverProfile = driverProfileRepository.findByUser_Username(activeDriverUsername)
+                .orElseThrow(() -> new ResourceNotFoundException("Driver profile not found for user: " + activeDriverUsername));
 
         String description = "ပါဆယ်၏ အခြေအနေ ပြောင်းလဲသွားပါပြီ: " + targetStatus.name();
         if (targetStatus == ParcelStatus.PICKED_UP) {
-            description = "ပါဆယ်သည် ပင်မဂိုဒေါင်မှ ထွက်ခွာနေပါပြီ (In Transit)";
+            description = "ပါဆယ်သည် ပင်မဂိုဒေါင်သို့ ပို့ဆောင်ရန် ထွက်ခွာနေပါပြီ (Picked Up)";
+        } else if (targetStatus == ParcelStatus.AT_WAREHOUSE) {
+            description = "ပါဆယ်သည် ပင်မဂိုဒေါင်သို့ ရောက်ရှိစုစည်းပြီးပါပြီ (At Warehouse)";
         } else if (targetStatus == ParcelStatus.IN_TRANSIT) {
-            description = "ယာဉ်မောင်းသည် လူကြီးမင်းဆီသို့ လမ်းကြောင်းအတိုင်း ပို့ဆောင်နေပါပြီ (En Route)";
+            description = "ပါဆယ်သည် လမ်းခရီးတွင် ပို့ဆောင်ရန် ခရီးဆက်နေပါပြီ (In Transit)";
+        } else if (targetStatus == ParcelStatus.OUT_FOR_DELIVERY) {
+            description = "နယ်ခံယာဉ်မောင်းမှ လူကြီးမင်းထံသို့ အိမ်အရောက်ပို့ဆောင်ရန် ထွက်ခွာလာပါပြီ (Out for Delivery)";
         } else if (targetStatus == ParcelStatus.DELIVERED) {
             description = "ပါဆယ်အား လူကြီးမင်းထံ အောင်မြင်စွာ ပို့ဆောင်ပြီးပါပြီ (Delivered)";
         } else if (targetStatus == ParcelStatus.CANCELLED) {
-            description = "ဤပါဆယ်အော်ဒါအား ယာဉ်မောင်းမှ ပယ်ဖျက်လိုက်ပါပြီ။ အကြောင်းပြချက်: [" + reason.trim() + "]";
+            description = "ဤပါဆယ်အော်ဒါအား ပယ်ဖျက်လိုက်ပါပြီ။ အကြောင်းပြချက်: [" + reason.trim() + "]";
         }
 
         TrackingLog stateLog = TrackingLog.builder()
@@ -227,7 +295,39 @@ public class ParcelServiceImpl implements ParcelService {
         trackingLogRepository.save(stateLog);
 
         ParcelResponse response = mapToParcelResponse(updatedParcel);
-        
+        messagingTemplate.convertAndSend("/topic/parcel-status/" + parcelId, response);
+
+        return response;
+    }
+
+    @Override
+    @Transactional
+    public ParcelResponse adminUpdateParcelStatus(Long parcelId, ParcelStatus targetStatus) {
+        Parcel parcel = parcelRepository.findById(parcelId)
+                .orElseThrow(() -> new ResourceNotFoundException("Parcel manifest not found with ID: " + parcelId));
+
+        parcel.setStatus(targetStatus);
+        Parcel updatedParcel = parcelRepository.save(parcel);
+
+        String description = "Admin မှ ပါဆယ်အခြေအနေအား " + targetStatus.name() + " သို့ ပြောင်းလဲလိုက်ပါပြီ။";
+        if (targetStatus == ParcelStatus.LOADING_TO_TRUCK) {
+            description = "ပါဆယ်အား နယ်ဝေးပို့မည့် ယာဉ်ကြီးပေါ်သို့ တင်ဆောင်နေပါပြီ (Loading to Truck)";
+        } else if (targetStatus == ParcelStatus.IN_TRANSIT) {
+            description = "ပါဆယ်သည် လမ်းခရီးတွင် ခရီးဆက်နေပါပြီ (In Transit)";
+        } else if (targetStatus == ParcelStatus.ARRIVED_AT_GATE) {
+            description = "ပါဆယ်သည် သက်ဆိုင်ရာ မြို့နယ်ဂိတ်သို့ ရောက်ရှိပါပြီ (Arrived at Gate)";
+        }
+
+        TrackingLog stateLog = TrackingLog.builder()
+                .parcel(updatedParcel)
+                .driverProfile(null)
+                .latitude(parcel.getDeliveryLatitude() != null ? parcel.getDeliveryLatitude() : 0.0)
+                .longitude(parcel.getDeliveryLongitude() != null ? parcel.getDeliveryLongitude() : 0.0)
+                .statusDescription(description)
+                .build();
+        trackingLogRepository.save(stateLog);
+
+        ParcelResponse response = mapToParcelResponse(updatedParcel);
         messagingTemplate.convertAndSend("/topic/parcel-status/" + parcelId, response);
 
         return response;
@@ -262,9 +362,10 @@ public class ParcelServiceImpl implements ParcelService {
     @Override
     @Transactional(readOnly = true)
     public List<ParcelResponse> getParcelsByDriver(String driverUsername) {
-        User driver = userRepository.findByUsername(driverUsername)
+        User driverUser = userRepository.findByUsername(driverUsername)
                 .orElseThrow(() -> new ResourceNotFoundException("Driver user not found: " + driverUsername));
-        return parcelRepository.findByDriver(driver).stream()
+        
+        return parcelRepository.findByDriverOrLocalDriver(driverUser, driverUser).stream()
                 .map(this::mapToParcelResponse)
                 .toList();
     }
@@ -319,6 +420,12 @@ public class ParcelServiceImpl implements ParcelService {
                            .driverLongitude(profile.getCurrentLongitude());
                 }
                 });
+        }
+
+        if (parcel.getLocalDriver() != null) {
+            builder.localDriverId(parcel.getLocalDriver().getId())
+                   .localDriverName(parcel.getLocalDriver().getFullName() != null ? parcel.getLocalDriver().getFullName() : parcel.getLocalDriver().getUsername())
+                   .localDriverPhone(parcel.getLocalDriver().getPhoneNumber());
         }
 
         if (parcel.getId() != null) {

@@ -32,6 +32,8 @@ public class AuthResponse {
      * The email address associated with the authenticated user.
      */
     private String email;
+    
+    private String fullName;
 
     /**
      * The assigned role of the user (e.g., ADMIN, DRIVER, CUSTOMER).

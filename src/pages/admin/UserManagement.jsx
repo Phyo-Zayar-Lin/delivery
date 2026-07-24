@@ -10,7 +10,8 @@ import {
   ChevronRight, 
   X,
   Edit,
-  UserCheck
+  UserCheck,
+  ArrowUpDown
 } from 'lucide-react';
 import api from '../../services/api';
 
@@ -20,10 +21,11 @@ const UserManagement = () => {
   const [error, setError] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const [dateSortOrder, setDateSortOrder] = useState('NEWEST'); // 'NEWEST' or 'OLDEST'
   
   // Pagination State Configuration
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10; // Displays 10 entries per page
+  const itemsPerPage = 5; // Entries per page
   
   // Modals Controlling States
   const [showEditModal, setShowEditModal] = useState(false);
@@ -137,6 +139,14 @@ const UserManagement = () => {
     }
   };
 
+  // Calculate counts for each role across all users
+  const roleCounts = {
+    ALL: users.length,
+    ADMIN: users.filter(u => u.role === 'ADMIN').length,
+    DRIVER: users.filter(u => u.role === 'DRIVER').length,
+    CUSTOMER: users.filter(u => u.role === 'CUSTOMER').length,
+  };
+
   // Client-Side Dynamic Filtering and Search Engine
   const filteredUsers = users.filter(user => {
     const matchesRole = roleFilter === 'ALL' || user.role === roleFilter;
@@ -151,13 +161,26 @@ const UserManagement = () => {
     );
   });
 
-  // Pagination Logic to Segment Data Items by 10
-  const totalPages = Math.ceil(filteredUsers.length / itemsPerPage);
+  // Sorting Logic by Date (assumes properties like createdAt, dateJoined, or falling back to ID/index if missing)
+  const sortedUsers = [...filteredUsers].sort((a, b) => {
+    const dateA = new Date(a.createdAt || a.dateJoined || a.updatedAt || 0);
+    const dateB = new Date(b.createdAt || b.dateJoined || b.updatedAt || 0);
+
+    // Fallback comparison using ID if dates are identical or missing
+    if (dateA.getTime() === dateB.getTime()) {
+      return dateSortOrder === 'NEWEST' ? b.id - a.id : a.id - b.id;
+    }
+
+    return dateSortOrder === 'NEWEST' ? dateB - dateA : dateA - dateB;
+  });
+
+  // Pagination Logic to Segment Data Items by 5
+  const totalPages = Math.ceil(sortedUsers.length / itemsPerPage);
   const indexOfLastItem = currentPage * itemsPerPage;
   const indexOfFirstItem = indexOfLastItem - itemsPerPage;
   
-  // Stores the active 10 datasets currently displayed inside the table view
-  const currentUsers = filteredUsers.slice(indexOfFirstItem, indexOfLastItem);
+  // Stores the active 5 datasets currently displayed inside the table view
+  const currentUsers = sortedUsers.slice(indexOfFirstItem, indexOfLastItem);
 
   // Helper actions to automatically reset page view index when running new filters or keywords
   const handleRoleFilterChange = (role) => {
@@ -167,6 +190,11 @@ const UserManagement = () => {
 
   const handleSearchChange = (value) => {
     setSearchTerm(value);
+    setCurrentPage(1);
+  };
+
+  const toggleDateSort = () => {
+    setDateSortOrder(prev => prev === 'NEWEST' ? 'OLDEST' : 'NEWEST');
     setCurrentPage(1);
   };
 
@@ -246,7 +274,7 @@ const UserManagement = () => {
         </button>
       </div>
 
-      {/* Real-time Query Filters Layout */}
+      {/* Real-time Query Filters & Date Sort Layout */}
       <div className="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-col md:flex-row gap-4 items-center justify-between">
         <div className="w-full md:w-1/3">
           <input
@@ -257,20 +285,64 @@ const UserManagement = () => {
             className="w-full px-4 py-2 border border-gray-200 text-xs rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 bg-gray-50/50 text-gray-800 placeholder-slate-500"
           />
         </div>
-        <div className="flex gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0">
-          {['ALL', 'ADMIN', 'DRIVER', 'CUSTOMER'].map((role) => (
-            <button
-              key={role}
-              onClick={() => handleRoleFilterChange(role)}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
-                roleFilter === role 
-                  ? 'bg-amber-600 border-amber-700 text-white shadow-sm' 
-                  : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              {role}
-            </button>
-          ))}
+        
+        <div className="flex items-center gap-2 w-full md:w-auto justify-between md:justify-end overflow-x-auto pb-1 md:pb-0">
+          <button
+            onClick={toggleDateSort}
+            className="px-3.5 py-1.5 rounded-lg text-xs font-bold border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 transition-all cursor-pointer flex items-center gap-1.5 shrink-0"
+            title="Sort by creation date"
+          >
+            <ArrowUpDown size={13} className="text-amber-600" />
+            <span>Date: {dateSortOrder === 'NEWEST' ? 'Newest First' : 'Oldest First'}</span>
+          </button>
+
+          <div className="flex gap-2 shrink-0">
+            {['ALL', 'ADMIN', 'DRIVER', 'CUSTOMER'].map((role) => (
+              <button
+                key={role}
+                onClick={() => handleRoleFilterChange(role)}
+                className={`px-4 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                  roleFilter === role 
+                    ? 'bg-amber-600 border-amber-700 text-white shadow-sm' 
+                    : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+                }`}
+              >
+                {role}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Count Summary Cards Layout */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div 
+          onClick={() => handleRoleFilterChange('ALL')} 
+          className={`p-5 rounded-xl border cursor-pointer transition-all ${roleFilter === 'ALL' ? 'bg-amber-50/50 border-amber-500 shadow-sm' : 'bg-white border-gray-200 hover:border-gray-300'}`}
+        >
+          <div className="text-xs font-black text-slate-500 uppercase tracking-wider">Total Users</div>
+          <div className="text-3xl font-black text-gray-900 mt-2">{roleCounts.ALL}</div>
+        </div>
+        <div 
+          onClick={() => handleRoleFilterChange('ADMIN')} 
+          className={`p-5 rounded-xl border cursor-pointer transition-all ${roleFilter === 'ADMIN' ? 'bg-purple-50/50 border-purple-500 shadow-sm' : 'bg-white border-gray-200 hover:border-gray-300'}`}
+        >
+          <div className="text-xs font-black text-purple-600 uppercase tracking-wider">Admins</div>
+          <div className="text-3xl font-black text-slate-900 mt-2">{roleCounts.ADMIN}</div>
+        </div>
+        <div 
+          onClick={() => handleRoleFilterChange('DRIVER')} 
+          className={`p-5 rounded-xl border cursor-pointer transition-all ${roleFilter === 'DRIVER' ? 'bg-blue-50/50 border-blue-500 shadow-sm' : 'bg-white border-gray-200 hover:border-gray-300'}`}
+        >
+          <div className="text-xs font-black text-blue-600 uppercase tracking-wider">Drivers</div>
+          <div className="text-3xl font-black text-slate-900 mt-2">{roleCounts.DRIVER}</div>
+        </div>
+        <div 
+          onClick={() => handleRoleFilterChange('CUSTOMER')} 
+          className={`p-5 rounded-xl border cursor-pointer transition-all ${roleFilter === 'CUSTOMER' ? 'bg-slate-100 border-slate-400 shadow-sm' : 'bg-white border-gray-200 hover:border-gray-300'}`}
+        >
+          <div className="text-xs font-black text-slate-600 uppercase tracking-wider">Customers</div>
+          <div className="text-3xl font-black text-slate-900 mt-2">{roleCounts.CUSTOMER}</div>
         </div>
       </div>
 
@@ -301,7 +373,7 @@ const UserManagement = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 text-xs text-gray-800">
-                {filteredUsers.length === 0 ? (
+                {sortedUsers.length === 0 ? (
                   <tr>
                     <td colSpan="6" className="p-8 text-center text-slate-500 font-bold">
                       <div className="flex flex-col items-center justify-center gap-1 text-slate-400">
@@ -311,7 +383,7 @@ const UserManagement = () => {
                     </td>
                   </tr>
                 ) : (
-                  /* Map structure loop rendering exclusively the active 10 datasets matching pagination config */
+                  /* Map structure loop rendering exclusively the active 5 datasets matching pagination config */
                   currentUsers.map((user) => (
                     <tr key={user.id} className="hover:bg-gray-50/50 transition-colors">
                       <td className="p-4 font-mono font-bold text-slate-500">#{user.id}</td>
@@ -395,9 +467,7 @@ const UserManagement = () => {
               <div className="hidden sm:flex sm:flex-1 sm:items-center sm:justify-between">
                 <div>
                   <p className="text-xs text-slate-600 font-medium">
-                    Showing <span className="font-extrabold text-gray-900">{indexOfFirstItem + 1}</span> 
-                    
-                    of <span className="font-extrabold text-gray-900">{filteredUsers.length}</span> users
+                    Showing <span className="font-extrabold text-gray-900">{indexOfFirstItem + 1}</span> to <span className="font-extrabold text-gray-900">{Math.min(indexOfLastItem, sortedUsers.length)}</span> of <span className="font-extrabold text-gray-900">{sortedUsers.length}</span> users
                   </p>
                 </div>
                 <div>

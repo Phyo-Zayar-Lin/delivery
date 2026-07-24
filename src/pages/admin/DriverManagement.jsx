@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../services/api';
 import { Link } from 'react-router-dom';
 import StatusBadge from '../../components/StatusBadge';
@@ -14,7 +14,8 @@ import {
   AlertCircle,
   ChevronLeft,
   ChevronRight,
-  ShieldAlert
+  ShieldAlert,
+  ArrowUpDown
 } from 'lucide-react';
 
 const DriverManagement = () => {
@@ -25,10 +26,11 @@ const DriverManagement = () => {
   // ACTIVE FILTER STATE: To handle interactive card selection (ALL vs AVAILABLE)
   const [statusFilter, setStatusFilter] = useState('ALL'); 
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortOrder, setSortOrder] = useState('desc'); // Sorting state: Newest vs Oldest based on ID/Creation
 
-  // PAGINATION STATE (၁၀ ခုစီပြရန်)
+  // PAGINATION STATE (၅ ခုစီပြရန် - Updated to split 5 items per page)
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const itemsPerPage = 5;
 
   // Drivers စာရင်းအား Backend မှ ဆွဲယူခြင်း
   const fetchDrivers = async () => {
@@ -88,22 +90,44 @@ const DriverManagement = () => {
   const totalCount = drivers.length;
   const availableCount = drivers.filter(d => d.available).length;
 
-  // Client-side Filtering & Search Logic
-  const filteredDrivers = drivers.filter(driver => {
-    const matchesStatus = 
-      statusFilter === 'ALL' || 
-      (statusFilter === 'AVAILABLE' && driver.available);
+  // Client-side Filtering, Search & Date/ID Sorting Logic (Memoized for performance)
+  const filteredDrivers = useMemo(() => {
+    let result = drivers.filter(driver => {
+      const matchesStatus = 
+        statusFilter === 'ALL' || 
+        (statusFilter === 'AVAILABLE' && driver.available);
 
-    const nameQuery = driver.driverName || driver.user?.fullName || '';
-    const usernameQuery = driver.user?.username || '';
-    const plateQuery = driver.vehicleNumber || '';
-    const matchesSearch = 
-      nameQuery.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      usernameQuery.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      plateQuery.toLowerCase().includes(searchTerm.toLowerCase());
+      const nameQuery = driver.driverName || driver.user?.fullName || '';
+      const usernameQuery = driver.user?.username || '';
+      const plateQuery = driver.vehicleNumber || '';
+      const matchesSearch = 
+        nameQuery.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        usernameQuery.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        plateQuery.toLowerCase().includes(searchTerm.toLowerCase());
 
-    return matchesStatus && matchesSearch;
-  });
+      return matchesStatus && matchesSearch;
+    });
+
+    // Sorting logic based on date / ID (Newest vs Oldest)
+    result.sort((a, b) => {
+      const dateA = new Date(a.createdAt || a.id || 0).getTime();
+      const dateB = new Date(b.createdAt || b.id || 0).getTime();
+      
+      if (sortOrder === 'desc') {
+        return dateB - dateA; // Newest first
+      } else {
+        return dateA - dateB; // Oldest first
+      }
+    });
+
+    return result;
+  }, [drivers, statusFilter, searchTerm, sortOrder]);
+
+  // Toggle sorting order
+  const toggleSortOrder = () => {
+    setSortOrder(prev => (prev === 'desc' ? 'asc' : 'desc'));
+    setCurrentPage(1);
+  };
 
   // PAGINATION LOGIC တွက်ချက်ခြင်း
   const totalPages = Math.ceil(filteredDrivers.length / itemsPerPage);
@@ -123,7 +147,7 @@ const DriverManagement = () => {
         
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto">
           
-          {/* 🎯 CHANGED: Text Emoji Search changed to Lucide Input Icon */}
+          {/* Search Bar */}
           <div className="relative w-full sm:w-64">
             <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
               <Search className="w-3.5 h-3.5 text-gray-400" />
@@ -138,7 +162,6 @@ const DriverManagement = () => {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* 🎯 CHANGED: Button icons modernized */}
             <button 
               onClick={fetchDrivers} 
               className="px-3 py-2 text-xs font-bold bg-white hover:bg-slate-50 border border-gray-200 text-slate-700 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap active:scale-95 shadow-xs"
@@ -154,6 +177,24 @@ const DriverManagement = () => {
           </div>
 
         </div>
+      </div>
+
+      {/* Sorting & Filter Control Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+        <div className="flex items-center gap-2 ml-2">
+          <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">Filter Status:</span>
+          <span className="text-xs font-extrabold text-amber-600 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
+            {statusFilter === 'ALL' ? 'Showing All Records' : 'Showing Available Only'}
+          </span>
+        </div>
+
+        <button
+          onClick={toggleSortOrder}
+          className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-amber-400 font-bold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs ml-auto"
+        >
+          <ArrowUpDown size={14} />
+          {sortOrder === 'desc' ? 'Sort: Newest First' : 'Sort: Oldest First'}
+        </button>
       </div>
 
       {/* Fleet Metrics Cards */}
@@ -212,6 +253,9 @@ const DriverManagement = () => {
             <span className="text-xs font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
               <Users className="w-4 h-4 text-slate-400" />
               {statusFilter === 'ALL' ? 'All Delivers' : 'Available/Online'} List ({filteredDrivers.length})
+            </span>
+            <span className="text-[11px] font-bold text-slate-400">
+              Sorted by: {sortOrder === 'desc' ? 'Newest First' : 'Oldest First'}
             </span>
           </div>
           
@@ -284,21 +328,21 @@ const DriverManagement = () => {
             </table>
           </div>
 
-          {/* PAGINATION CONTROLS */}
+          {/* PAGINATION CONTROLS (5 items per page) */}
           {totalPages > 1 && (
             <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/50 px-6 py-4">
               <div className="flex flex-1 justify-between sm:hidden">
                 <button 
                   onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))} 
                   disabled={currentPage === 1} 
-                  className="px-4 py-2 border rounded-md bg-white text-gray-700 text-xs font-bold disabled:opacity-40"
+                  className="px-4 py-2 border rounded-md bg-white text-gray-700 text-xs font-bold disabled:opacity-40 cursor-pointer"
                 >
                   Previous
                 </button>
                 <button 
                   onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))} 
                   disabled={currentPage === totalPages} 
-                  className="px-4 py-2 border rounded-md bg-white text-gray-700 text-xs font-bold disabled:opacity-40"
+                  className="px-4 py-2 border rounded-md bg-white text-gray-700 text-xs font-bold disabled:opacity-40 cursor-pointer"
                 >
                   Next
                 </button>

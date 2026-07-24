@@ -38,10 +38,13 @@ const Sidebar = ({ isOpen, onClose, onLogoutClick }) => {
           { path: '/customer/profile', title: 'Profile', icon: User, desc: 'Profile data' }
         ];
       case 'DRIVER':
-        return [
-          { path: '/driver/dashboard', title: 'Active Orders', icon: Disc, desc: 'Assigned parcel tasks' },
-          { path: '/driver/dashboard?view=history', title: 'Order Histories', icon: History, desc: 'Past delivery records' }
-        ];
+  		return [
+			{ path: '/driver/dashboard', title: 'Driver dashboard', icon: Disc, desc: 'Driver dashboard' },
+    		{ path: '/driver/inner-city-order', title: 'Inner City Orders', icon: Disc, desc: 'Assigned inner city parcel tasks' },
+   			{ path: '/driver/outer-city-order', title: 'Outer City Orders', icon: Disc, desc: 'Assigned outer city tasks' },
+    		{ path: '/driver/history', title: 'Order Histories', icon: History, desc: 'Past delivery records' },
+    		{ path: '/driver/profile', title: 'Profile', icon: User, desc: 'Driver profile settings' }
+  		];
       default:
         return [];
     }

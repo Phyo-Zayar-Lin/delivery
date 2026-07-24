@@ -3,7 +3,6 @@ package com.delivery_system.model;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
-
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -27,8 +26,7 @@ public class Parcel {
 
     private String description;
 
-    // 🎯 Cancel ဖြစ်သည့်အခါ အကြောင်းပြချက် သိမ်းရန် Field အသစ်
-    private String reason; 
+    private String reason; // Cancel ဖြစ်သည့်အခါ အကြောင်းပြချက်
 
     // Relationships
     @ManyToOne(fetch = FetchType.LAZY)
@@ -36,9 +34,15 @@ public class Parcel {
     private User sender;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "driver_id", nullable = true) // 🎯 NULL ဖြစ်ခွင့်ပေးရန်
-    @OnDelete(action = OnDeleteAction.SET_NULL)      // 🎯 User/Driver ပျက်သွားပါက Parcel ထဲတွင် NULL ပြောင်းရန်
-    private User driver; // Assigned driver (User role must be DRIVER)
+    @JoinColumn(name = "driver_id", nullable = true)
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private User driver; // မြို့တွင်း ပစ္စည်းလာယူမည့် Driver (Pickup Driver)
+
+    // 🆕 နယ်မြို့ရောက်မှ အိမ်အရောက်ပို့ပေးမည့် ဒရိုင်ဘာ (Local Delivery Driver)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "local_driver_id", nullable = true)
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private User localDriver; 
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -64,24 +68,20 @@ public class Parcel {
     @Column(nullable = false)
     private Double deliveryLongitude;
 
-    // =========================================================================
-    // 🆕 Database Columns for New Fields (စရိတ်နှင့် ပါဆယ်အမျိုးအစား သိမ်းရန်)
-    // =========================================================================
+    // Additional Fields
     @Column(nullable = false)
-    private String weightCategory; // "light", "medium", "heavy"
+    private String weightCategory;
 
     @Column(nullable = false)
-    private Double deliveryFee; // ပို့ဆောင်ခ ကျသင့်ငွေ
+    private Double deliveryFee;
 
     @Column(nullable = false)
-    private Boolean isExpress; // true / false
+    private Boolean isExpress;
 
     @Column(nullable = false)
     private String deliveryType; // "intra-city" / "inter-city"
 
-    private String targetCity; // "Local" / "Ayeyarwady" စသည်ဖြင့်
-
-    // =========================================================================
+    private String targetCity;
 
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

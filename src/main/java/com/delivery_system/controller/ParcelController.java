@@ -28,6 +28,7 @@ public class ParcelController {
         ParcelResponse response = parcelService.getParcelByTrackingNumber(trackingNumber);
         return ResponseEntity.ok(response);
     }
+
     /**
      * Endpoint: Endpoint for customers to register/create a new parcel delivery order request.
      * Accessible only by users with 'CUSTOMER' role.
@@ -52,6 +53,32 @@ public class ParcelController {
     }
 
     /**
+     * Endpoint: Admin operation to assign a local destination driver to an inter-city parcel order.
+     * Accessible only by users with 'ADMIN' role.
+     * ✨ Updated: Frontend က query parameter (?driverId=...) ဖြင့် ပို့သည်ကို လက်ခံရန် ပြင်ဆင်ထားသည်
+     */
+    @PutMapping("/{parcelId}/assign-local")
+    @PreAuthorize("hasAuthority('ADMIN') or hasRole('ADMIN') or hasAuthority('ROLE_ADMIN')")
+    public ResponseEntity<ParcelResponse> assignLocalDriver(
+            @PathVariable Long parcelId, 
+            @RequestParam Long driverId) {
+        ParcelResponse updatedParcel = parcelService.assignLocalDriver(parcelId, driverId);
+        return ResponseEntity.ok(updatedParcel);
+    }
+
+    /**
+     * Endpoint: (Original Path Kept) Admin operation to assign a local destination driver via path variable.
+     */
+    @PutMapping("/{parcelId}/assign-local/{localDriverProfileId}")
+    @PreAuthorize("hasAuthority('ADMIN') or hasRole('ADMIN') or hasAuthority('ROLE_ADMIN')")
+    public ResponseEntity<ParcelResponse> assignLocalDriverPathVariable(
+            @PathVariable Long parcelId, 
+            @PathVariable Long localDriverProfileId) {
+        ParcelResponse updatedParcel = parcelService.assignLocalDriver(parcelId, localDriverProfileId);
+        return ResponseEntity.ok(updatedParcel);
+    }
+    
+    /**
      * Endpoint: Driver operation to transition the delivery lifecycle status of a parcel (e.g., PICKED_UP, DELIVERED).
      * Accessible only by users with 'DRIVER' role.
      */
@@ -64,6 +91,19 @@ public class ParcelController {
             Principal principal) {
         String driverUsername = principal.getName();
         ParcelResponse updatedParcel = parcelService.updateParcelStatus(parcelId, status, driverUsername, reason);
+        return ResponseEntity.ok(updatedParcel);
+    }
+
+    /**
+     * Endpoint: ✨ New Added - Admin operation to update parcel status directly (e.g., ARRIVED_AT_GATE).
+     * Accessible only by users with 'ADMIN' role.
+     */
+    @PutMapping("/admin/{parcelId}/status")
+    @PreAuthorize("hasAuthority('ADMIN') or hasRole('ADMIN') or hasAuthority('ROLE_ADMIN')")
+    public ResponseEntity<ParcelResponse> adminUpdateParcelStatus(
+            @PathVariable Long parcelId,
+            @RequestParam ParcelStatus status) {
+        ParcelResponse updatedParcel = parcelService.adminUpdateParcelStatus(parcelId, status);
         return ResponseEntity.ok(updatedParcel);
     }
 
@@ -95,7 +135,6 @@ public class ParcelController {
      * ✨ Fix: လမ်းကြောင်းအား /api/parcels/admin/all သို့ ပြောင်းလဲ၍ အငြင်းပွားမှု ကာကွယ်ခြင်း
      */
     @GetMapping("/admin/all")
-    //@PreAuthorize("hasRole('ADMIN')")
     @PreAuthorize("hasAuthority('ADMIN') or hasRole('ADMIN') or hasAuthority('ROLE_ADMIN')")
     public ResponseEntity<List<ParcelResponse>> getAllParcels(){ 
         List<ParcelResponse> parcels = parcelService.getAllParcels();
@@ -133,4 +172,3 @@ public class ParcelController {
         return ResponseEntity.ok(parcels);
     }
 }
-

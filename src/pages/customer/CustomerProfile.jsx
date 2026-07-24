@@ -175,7 +175,7 @@ export const CustomerProfile = () => {
       {/* Page Header */}
       <div className="mb-6 border-b border-slate-100 pb-5">
         <h1 className="text-xl font-bold text-slate-900 md:text-2xl flex items-center gap-2">
-          <User className="w-6 h-6 text-slate-800 shrink-0" />
+          <User className="w-6 h-6 text-amber-500 shrink-0" />
           My Profile
         </h1>
         <p className="text-sm text-slate-500 mt-1">Manage your account information and preferences</p>
@@ -183,14 +183,14 @@ export const CustomerProfile = () => {
 
       {loading ? (
         <div className="p-12 flex flex-col justify-center items-center gap-3 bg-white border border-slate-200 rounded-xl">
-          <Loader2 className="h-8 w-8 animate-spin text-blue-600" />
+          <Loader2 className="h-8 w-8 animate-spin text-amber-600" />
           <span className="text-sm text-slate-500">အချက်အလက်များ ဆွဲယူနေပါသည်...</span>
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           
           {/* Cover / Profile Banner */}
-          <div className="h-28 bg-gradient-to-r from-slate-800 to-slate-950 relative">
+          <div className="h-28 bg-gradient-to-r from-amber-600 to-slate-950 relative">
             <div className="absolute -bottom-8 left-6">
               <div className="w-16 h-16 rounded-2xl bg-amber-500 text-slate-950 font-black text-2xl flex items-center justify-center shadow-md border-4 border-white">
                 {profileData.fullName.charAt(0).toUpperCase() || 'U'}
@@ -244,7 +244,7 @@ export const CustomerProfile = () => {
                   value={profileData.fullName}
                   onChange={handleChange}
                   disabled={!isEditMode || submitting}
-                  className={`w-full px-3.5 py-2.5 rounded-lg border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/20
+                  className={`w-full px-3.5 py-2.5 rounded-lg border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-amber-500/20
                     ${!isEditMode ? 'bg-slate-50 text-slate-600 border-slate-100 cursor-not-allowed' : 'bg-white text-slate-900 border-slate-300'}`}
                 />
                 {errors.fullName && <p className="text-xs text-red-600 font-medium">{errors.fullName}</p>}
@@ -269,7 +269,7 @@ export const CustomerProfile = () => {
                   value={profileData.email}
                   onChange={handleChange}
                   disabled={!isEditMode || submitting}
-                  className={`w-full px-3.5 py-2.5 rounded-lg border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/20
+                  className={`w-full px-3.5 py-2.5 rounded-lg border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-amber-500/20
                     ${!isEditMode ? 'bg-slate-50 text-slate-600 border-slate-100 cursor-not-allowed' : 'bg-white text-slate-900 border-slate-300'}`}
                 />
                 {errors.email && <p className="text-xs text-red-600 font-medium">{errors.email}</p>}
@@ -283,7 +283,7 @@ export const CustomerProfile = () => {
                   value={profileData.phoneNumber}
                   onChange={handleChange}
                   disabled={!isEditMode || submitting}
-                  className={`w-full px-3.5 py-2.5 rounded-lg border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/20
+                  className={`w-full px-3.5 py-2.5 rounded-lg border text-sm transition-all focus:outline-none focus:ring-2 focus:ring-amber-500/20
                     ${!isEditMode ? 'bg-slate-50 text-slate-600 border-slate-100 cursor-not-allowed font-mono' : 'bg-white text-slate-900 border-slate-300 font-mono'}`}
                 />
                 {errors.phoneNumber && <p className="text-xs text-red-600 font-medium">{errors.phoneNumber}</p>}
@@ -292,8 +292,8 @@ export const CustomerProfile = () => {
               <div className="space-y-1.5 md:col-span-2">
                 <label className="block text-xs font-bold text-slate-600">Account Role</label>
                 <div className="flex items-center">
-                  <span className="px-3 py-1.5 rounded-lg text-xs font-black tracking-wider uppercase bg-blue-50 elegance-badge text-blue-700 border border-blue-200 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
+                  <span className="px-3 py-1.5 rounded-lg text-xs font-black tracking-wider uppercase bg-amber-50 elegance-badge text-amber-700 border border-amber-200 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
                     {profileData.role}
                   </span>
                 </div>
@@ -316,7 +316,7 @@ export const CustomerProfile = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
+                  className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-lg text-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
                 >
                   {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   {submitting ? 'Saving...' : 'Save Profile Changes'}
